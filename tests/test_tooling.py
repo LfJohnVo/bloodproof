@@ -53,6 +53,12 @@ class ValidateSkillsTests(unittest.TestCase):
         self.assertEqual(fm["metadata"]["version"], "0.1.0")
         self.assertIn("# Heading", body)
 
+    def test_parse_frontmatter_rejects_malformed_scalars(self) -> None:
+        for bad_val in ('"unterminated', "[unclosed, list", "{bad: map", "trailing'"):
+            sample = f"---\nname: demo\ndescription: {bad_val}\n---\n# Body\n"
+            with self.assertRaises(ValueError):
+                vs.parse_frontmatter(sample)
+
     def test_anchor_exists_detects_missing_symbol(self) -> None:
         corpus = "pub fn std.sys.Fs.read_text() -> str\npub mod otel.http\n"
         self.assertTrue(vs.anchor_exists("std.sys.Fs", corpus))
@@ -149,20 +155,72 @@ class SigDiffTests(unittest.TestCase):
             self.assertIn("Signature Drift Summary", md)
             self.assertIn("otel", md)
 
+    def test_compute_diff_refuses_empty_baseline(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prev_dir = Path(tmp) / "prev"
+            next_dir = Path(tmp) / "next"
+            prev_dir.mkdir()
+            next_dir.mkdir()
+            (next_dir / "std.sig").write_text("pub fn std.sys.Fs() -> ()\n", encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                sd.compute_diff(prev_dir, next_dir, "v0.0.26", "v0.0.27")
+
 
 class CompatMatrixTests(unittest.TestCase):
-    def test_build_artifacts_switches_badge_red_on_failure(self) -> None:
+    def test_build_artifacts_three_state_badge(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            res_file = Path(tmp) / "results.json"
-            res_file.write_text(
-                '{"skills": {"blood-migration": {"status": "fail", "examples": 1}}}',
+            # Red when any skill fails
+            fail_file = Path(tmp) / "fail.json"
+            fail_file.write_text(
+                '{"skills": {"blood-migration": {"status": "fail", "examples": 2}}}',
                 encoding="utf-8",
             )
-            _, badge, manifest, block = ucm.build_artifacts("v0.0.26", res_file, None, touch_timestamp=False)
-            self.assertEqual(badge["color"], "red")
-            self.assertIn("Drift on v0.0.26", badge["message"])
+            _, badge_red, manifest, block = ucm.build_artifacts("v0.0.26", fail_file, None, touch_timestamp=False)
+            self.assertEqual(badge_red["color"], "red")
+            self.assertIn("Drift on v0.0.26", badge_red["message"])
             self.assertIn("⚠️ Fail", block)
             self.assertEqual(manifest["repository"], "LfJohnVo/type-o")
+
+            # Green only when ALL skills report pass
+            pass_file = Path(tmp) / "pass.json"
+            pass_file.write_text(
+                '{"skills": {'
+                '"blood-migration": {"status": "pass"}, '
+                '"blood-effects-architecture": {"status": "pass"}, '
+                '"blood-verification": {"status": "pass"}, '
+                '"blood-backend-api": {"status": "pass"}'
+                "}}",
+                encoding="utf-8",
+            )
+            _, badge_green, _, _ = ucm.build_artifacts("v0.0.26", pass_file, None, touch_timestamp=False)
+            self.assertEqual(badge_green["color"], "brightgreen")
+            self.assertEqual(badge_green["message"], "Verified v0.0.26")
+
+            # Blue when partial / baseline only
+            partial_file = Path(tmp) / "partial.json"
+            partial_file.write_text(
+                '{"skills": {"blood-migration": {"status": "pass"}}}',
+                encoding="utf-8",
+            )
+            _, badge_blue, _, _ = ucm.build_artifacts("v0.0.26", partial_file, None, touch_timestamp=False)
+            self.assertEqual(badge_blue["color"], "blue")
+            self.assertEqual(badge_blue["message"], "Baseline v0.0.26")
+
+    def test_existing_failure_persists_without_new_results(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            fake_compat = Path(tmp) / "compatibility.json"
+            fake_compat.write_text(
+                '{"verified_blood_version": "v0.0.26", "skills": {"blood-migration": {"status": "fail"}}}',
+                encoding="utf-8",
+            )
+            orig = ucm.COMPAT_PATH
+            try:
+                ucm.COMPAT_PATH = fake_compat
+                compat, badge, _, _ = ucm.build_artifacts("v0.0.26", None, None, touch_timestamp=False)
+            finally:
+                ucm.COMPAT_PATH = orig
+            self.assertEqual(compat["skills"]["blood-migration"]["status"], "fail")
+            self.assertEqual(badge["color"], "red")
 
     def test_inject_readme_matrix_requires_markers(self) -> None:
         with self.assertRaises(ValueError):

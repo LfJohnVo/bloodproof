@@ -1,11 +1,11 @@
-# OpenTelemetry Instrumentation (`pkg/otel`, `otel.http`)
+# OpenTelemetry Instrumentation (`pkg/otel`, `otel.http`, `otel.grpc`)
 
-Instrument boundary handlers and database calls consistently using `otel.http` (including OTLP/gRPC exporter support in Blood `v0.0.26+`).
+Instrument boundary handlers and repository calls using forwarding middleware layers paired with Blood's first-party `otel` packages (`otel`, `otel.http`, `otel.grpc`).
 
-## Span Lifecycle Rules
+## Forwarding Layer Telemetry Pattern
 
-1. **Start spans at service entry points:** Name spans `<Service>.<method>` (e.g., `OrderService.get_order`) to keep trace cardinality bounded.
-2. **Immediately schedule cleanup:** Write `defer span.end()` on the line right after starting the span so early returns never leak open spans.
-3. **Record failures explicitly:** Call `span.record_error(err)` on error branches before returning the mapped `http.Error`.
-4. **Never attach secrets or raw SQL parameter values** (tokens, passwords, PII) to span attributes.
-5. **Use mock/no-op exporters in unit tests** so `blood test` runs completely offline without requiring an active OTLP collector.
+1. **Wrap services without touching domain logic:** Use `pub layer OrderRepo.Observed: OrderRepo needs { OrderRepo, std.sys.Clock } { ... .. }` to intercept selected operations and forward the rest automatically.
+2. **Measure latency deterministically in tests:** Read `std.sys.Clock.now()` inside `provide { std.sys.Clock.Test, ... }` so tests never rely on wall-clock sleeps or live collectors.
+3. **Inspect exact package authorities:** Run `blood pkg search otel` and verify required capabilities (`Clock`, `Env`, `Fs`, `Net`, `Process`, `Random`, `Scheduler`) before adding `otel.http` or `otel.grpc`.
+4. **Never attach secrets or raw SQL parameter values** (tokens, passwords, PII) to telemetry attributes.
+5. **Keep unit tests offline:** Inject mock or no-op sinks during `blood test` rather than requiring a running OTLP collector daemon.

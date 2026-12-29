@@ -10,7 +10,7 @@ metadata:
   version: "0.1.0"
   verified-blood-version: "v0.0.26"
   token-budget: "1800"
-  sig-anchors: "http,sql,pg,otel,std.json,std.sys.Clock"
+  sig-anchors: "http,sql,pg,otel,std.json,std.json.Cursor,std.SecureMap,std.sys.Clock"
   examples: "examples/observable-order-api,examples/json-cursor-router"
 ---
 

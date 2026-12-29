@@ -66,10 +66,15 @@ def compute_diff(
     next_dir: Path,
     prev_ver: str,
     next_ver: str,
-    blood_bin: str | None = None,
+    prev_blood_bin: str | None = None,
+    next_blood_bin: str | None = None,
 ) -> dict[str, Any]:
-    prev_bundle = read_sig_bundle(prev_dir, blood_bin)
-    next_bundle = read_sig_bundle(next_dir, blood_bin)
+    prev_bundle = read_sig_bundle(prev_dir, prev_blood_bin)
+    next_bundle = read_sig_bundle(next_dir, next_blood_bin)
+    if not prev_bundle:
+        raise RuntimeError(f"Could not recover baseline signatures from {prev_dir} (prev_blood_bin={prev_blood_bin!r}).")
+    if not next_bundle:
+        raise RuntimeError(f"Could not recover candidate signatures from {next_dir} (next_blood_bin={next_blood_bin!r}).")
 
     prev_text = "\n".join(prev_bundle.values())
     next_text = "\n".join(next_bundle.values())
@@ -216,7 +221,9 @@ def main() -> int:
     parser.add_argument("--next", type=Path, help="Candidate share/skill directory.")
     parser.add_argument("--prev-version", default="prev")
     parser.add_argument("--next-version", default="next")
-    parser.add_argument("--blood-bin", default=None, help="Fallback blood binary for 'blood map --sig'.")
+    parser.add_argument("--prev-blood-bin", default=None, help="Baseline blood binary for fallback 'blood map --sig'.")
+    parser.add_argument("--next-blood-bin", default=None, help="Candidate blood binary for fallback 'blood map --sig'.")
+    parser.add_argument("--blood-bin", default=None, help="Deprecated alias for --next-blood-bin.")
     parser.add_argument("--json-out", type=Path, default=None)
     parser.add_argument("--md-out", type=Path, default=None)
     parser.add_argument("--self-test", action="store_true", help="Run synthetic drift self-test.")
@@ -228,7 +235,15 @@ def main() -> int:
     if not args.prev or not args.next:
         parser.error("--prev and --next are required unless --self-test is used.")
 
-    report = compute_diff(args.prev, args.next, args.prev_version, args.next_version, args.blood_bin)
+    next_bin = args.next_blood_bin or args.blood_bin
+    report = compute_diff(
+        args.prev,
+        args.next,
+        args.prev_version,
+        args.next_version,
+        prev_blood_bin=args.prev_blood_bin,
+        next_blood_bin=next_bin,
+    )
     md = render_markdown(report)
 
     if args.json_out:

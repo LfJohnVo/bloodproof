@@ -10,7 +10,7 @@ metadata:
   version: "0.1.0"
   verified-blood-version: "v0.0.26"
   token-budget: "1800"
-  sig-anchors: "verify,std.Option,std.Vec"
+  sig-anchors: "verify,std.Tape,std.Option,std.Vec"
   examples: "examples/bounded-queue-verified,examples/lease-lock-protocol"
 ---
 

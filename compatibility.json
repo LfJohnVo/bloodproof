@@ -10,33 +10,33 @@
       "status": "verified-baseline",
       "verified_version": "v0.0.26",
       "examples": 2,
-      "tokens": 1321,
+      "tokens": 1329,
       "token_budget": 1800,
-      "sig_anchors": 6
+      "sig_anchors": 8
     },
     "blood-effects-architecture": {
       "status": "verified-baseline",
       "verified_version": "v0.0.26",
       "examples": 2,
-      "tokens": 1309,
+      "tokens": 1334,
       "token_budget": 1800,
-      "sig_anchors": 5
+      "sig_anchors": 9
     },
     "blood-migration": {
       "status": "verified-baseline",
       "verified_version": "v0.0.26",
       "examples": 2,
-      "tokens": 1319,
+      "tokens": 1338,
       "token_budget": 1800,
-      "sig_anchors": 3
+      "sig_anchors": 7
     },
     "blood-verification": {
       "status": "verified-baseline",
       "verified_version": "v0.0.26",
       "examples": 2,
-      "tokens": 1282,
+      "tokens": 1285,
       "token_budget": 1800,
-      "sig_anchors": 3
+      "sig_anchors": 4
     }
   }
 }

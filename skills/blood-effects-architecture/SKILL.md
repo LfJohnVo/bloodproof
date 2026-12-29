@@ -10,7 +10,7 @@ metadata:
   version: "0.1.0"
   verified-blood-version: "v0.0.26"
   token-budget: "1800"
-  sig-anchors: "std.sys.Fs,std.sys.MemFs,std.sys.Clock,std.sys.Stdio,std.tasks.Tasks"
+  sig-anchors: "std.sys.Fs,std.sys.MemFs,std.sys.Clock,std.sys.Clock.Test,std.sys.Stdio,std.sys.Stdio.Capture,std.sys.Env.Test,std.tasks.Tasks,std.tasks.Tasks.Deterministic"
   examples: "examples/hexagonal-ledger,examples/middleware-layer-stack"
 ---
 

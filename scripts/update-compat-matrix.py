@@ -100,8 +100,8 @@ def build_artifacts(
         res_skill = results_data.get("skills", {}).get(name, {})
         if res_skill:
             status = str(res_skill.get("status", "verified-baseline"))
-        elif existing_compat.get("verified_blood_version") == blood_version and existing_skill.get("status") == "pass":
-            status = "pass"
+        elif existing_compat.get("verified_blood_version") == blood_version and existing_skill.get("status") in {"pass", "fail"}:
+            status = str(existing_skill["status"])
         else:
             status = "verified-baseline"
         if status == "fail":
@@ -141,12 +141,16 @@ def build_artifacts(
         "skills": compat_skills,
     }
 
-    if overall_pass:
+    statuses = [info["status"] for info in compat_skills.values()]
+    if any(s == "fail" for s in statuses):
+        badge_msg = f"Drift on {blood_version}"
+        badge_color = "red"
+    elif statuses and all(s == "pass" for s in statuses):
         badge_msg = f"Verified {blood_version}"
         badge_color = "brightgreen"
     else:
-        badge_msg = f"Drift on {blood_version}"
-        badge_color = "red"
+        badge_msg = f"Baseline {blood_version}"
+        badge_color = "blue"
 
     badge = {
         "schemaVersion": 1,
@@ -198,13 +202,38 @@ def inject_readme_matrix(readme_text: str, matrix_block: str) -> str:
     return pattern.sub(matrix_block, readme_text, count=1)
 
 
+def bump_blood_version(old_ver: str, new_ver: str) -> None:
+    if not re.match(r"^v\d+\.\d+\.\d+$", new_ver):
+        raise ValueError(f"Invalid Blood version tag: {new_ver!r}")
+    BLOOD_VERSION_PATH.write_text(f"{new_ver}\n", encoding="utf-8", newline="\n")
+    project_md = ROOT / "openspec" / "project.md"
+    if project_md.is_file():
+        proj_text = project_md.read_text(encoding="utf-8")
+        proj_text = proj_text.replace(old_ver, new_ver)
+        project_md.write_text(proj_text, encoding="utf-8", newline="\n")
+    for skill_md in sorted(SKILLS_DIR.glob("*/SKILL.md")):
+        txt = skill_md.read_text(encoding="utf-8")
+        updated = re.sub(
+            r'(verified-blood-version:\s*")[^"]+(")',
+            rf"\g<1>{new_ver}\g<2>",
+            txt,
+        )
+        if updated != txt:
+            skill_md.write_text(updated, encoding="utf-8", newline="\n")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Update or verify LfJohnVo/type-o compatibility artifacts.")
     parser.add_argument("--check", action="store_true", help="Verify artifacts match without writing.")
     parser.add_argument("--results", type=Path, default=None, help="Optional verification-results.json path.")
     parser.add_argument("--sig-dir", type=Path, default=None, help="Optional share/skill directory for SHA-256.")
+    parser.add_argument("--bump-blood-version", default=None, help="Atomically bump BLOOD_VERSION, openspec/project.md, and SKILL.md verified-blood-version.")
     parser.add_argument("--touch-timestamp", action="store_true", help="Force updating verified_at_utc.")
     args = parser.parse_args()
+
+    old_version = BLOOD_VERSION_PATH.read_text(encoding="utf-8").strip()
+    if args.bump_blood_version and not args.check:
+        bump_blood_version(old_version, args.bump_blood_version)
 
     blood_version = BLOOD_VERSION_PATH.read_text(encoding="utf-8").strip()
     compat, badge, manifest, matrix_block = build_artifacts(

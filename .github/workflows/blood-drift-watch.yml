@@ -84,6 +84,11 @@ jobs:
           bash scripts/install-blood-ci.sh "$NEXT_VER" "$RUNNER_TEMP/blood-next"
           echo "$RUNNER_TEMP/blood-next" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/blood-next/bin" >> "$GITHUB_PATH"
+          if [ -x "$RUNNER_TEMP/blood-prev/blood" ]; then
+            echo "BLOOD_PREV_BIN=$RUNNER_TEMP/blood-prev/blood" >> "$GITHUB_ENV"
+          else
+            echo "BLOOD_PREV_BIN=$RUNNER_TEMP/blood-prev/bin/blood" >> "$GITHUB_ENV"
+          fi
           if [ -x "$RUNNER_TEMP/blood-next/blood" ]; then
             echo "BLOOD_NEXT_BIN=$RUNNER_TEMP/blood-next/blood" >> "$GITHUB_ENV"
           else
@@ -104,7 +109,8 @@ jobs:
             --next "$RUNNER_TEMP/blood-next/share/skill" \
             --prev-version "$PREV_VER" \
             --next-version "$NEXT_VER" \
-            --blood-bin "$BLOOD_NEXT_BIN" \
+            --prev-blood-bin "$BLOOD_PREV_BIN" \
+            --next-blood-bin "$BLOOD_NEXT_BIN" \
             --json-out drift-report.json \
             --md-out drift-report.md
 
@@ -115,7 +121,7 @@ jobs:
           set +e
           python3 scripts/validate-skills.py --sig-dir "$RUNNER_TEMP/blood-next/share/skill" > anchor-check.log 2>&1
           ANCHOR_RC=$?
-          bash scripts/run-blood-examples.sh --results verification-results.json > examples-check.log 2>&1
+          BLOOD_SIG_DIR="$RUNNER_TEMP/blood-next/share/skill" bash scripts/run-blood-examples.sh --results verification-results.json > examples-check.log 2>&1
           TEST_RC=$?
           if [ "$ANCHOR_RC" -eq 0 ] && [ "$TEST_RC" -eq 0 ]; then
             echo "status=pass" >> "$GITHUB_OUTPUT"
@@ -145,22 +151,27 @@ jobs:
           REPO_SLUG: ${{ github.repository }}
         run: |
           BRANCH="chore/blood-compat-${NEXT_VER}"
-          printf '%s\n' "$NEXT_VER" > BLOOD_VERSION
           python3 scripts/update-compat-matrix.py \
+            --bump-blood-version "$NEXT_VER" \
             --results verification-results.json \
             --sig-dir "$RUNNER_TEMP/blood-next/share/skill"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add BLOOD_VERSION compatibility.json badges/blood-compat.json skills-manifest.json README.md
+          git add BLOOD_VERSION openspec/project.md skills/*/SKILL.md compatibility.json badges/blood-compat.json skills-manifest.json README.md
           if git diff --cached --quiet; then
             echo "Compatibility files already up to date for ${NEXT_VER}."
             exit 0
           fi
           git commit -m "chore(compat): verify skills on Blood ${NEXT_VER}"
           git push --force-with-lease origin "$BRANCH"
+          OPEN_DRIFT="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number --jq '.[0].number // empty')"
+          CLOSE_LINE=""
+          if [ -n "$OPEN_DRIFT" ]; then
+            CLOSE_LINE="$(printf '\n\nCloses #%s' "$OPEN_DRIFT")"
+          fi
           EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
-          PR_BODY="$(printf 'Verified all skills and `.blood` examples on Blood `%s`.\n\n' "$NEXT_VER"; cat drift-report.md)"
+          PR_BODY="$(printf 'Verified all skills and `.blood` examples on Blood `%s`.%s\n\n' "$NEXT_VER" "$CLOSE_LINE"; cat drift-report.md)"
           if [ -n "$EXISTING_PR" ]; then
             gh pr edit "$EXISTING_PR" --repo "$REPO_SLUG" --title "chore(compat): verify skills on Blood ${NEXT_VER}" --body "$PR_BODY"
           else
@@ -216,13 +227,18 @@ jobs:
 
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git checkout -B "$BRANCH"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -B "$BRANCH"
+          fi
           mkdir -p .drift
           cp drift-report.md .drift/latest-drift-report.md
           git add .drift/latest-drift-report.md
           if ! git diff --cached --quiet; then
             git commit -m "chore(drift): capture diagnostic report for Blood ${NEXT_VER}"
-            git push --force-with-lease origin "$BRANCH"
+            git push origin "$BRANCH"
             EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
             if [ -n "$EXISTING_PR" ]; then
               gh pr edit "$EXISTING_PR" --repo "$REPO_SLUG" --title "$TITLE" --body-file issue-body.md

@@ -13,14 +13,16 @@
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-backend-api",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-backend-api",
-      "tokens": 1321,
-      "sha256": "1364f841e9dd623f2fb9e6382a73ce1e805eb11c1d0c31b78efaaba5c25f9db2",
+      "tokens": 1329,
+      "sha256": "d6b98b005694d54e9814465b72c37d72336b80907c28a389ab978aea22806bf3",
       "sig_anchors": [
         "http",
         "sql",
         "pg",
         "otel",
         "std.json",
+        "std.json.Cursor",
+        "std.SecureMap",
         "std.sys.Clock"
       ],
       "examples": [
@@ -35,14 +37,18 @@
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-effects-architecture",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-effects-architecture",
-      "tokens": 1309,
-      "sha256": "ef3fbe51d64556fe035ed9eb67056aba8de76f586e4b00e5fec0b91ac1dda6e2",
+      "tokens": 1334,
+      "sha256": "4ea757f8e76f85c4e07db9348c25f23b38d20acbc2787188c1d4bc9a94b3b0a2",
       "sig_anchors": [
         "std.sys.Fs",
         "std.sys.MemFs",
         "std.sys.Clock",
+        "std.sys.Clock.Test",
         "std.sys.Stdio",
-        "std.tasks.Tasks"
+        "std.sys.Stdio.Capture",
+        "std.sys.Env.Test",
+        "std.tasks.Tasks",
+        "std.tasks.Tasks.Deterministic"
       ],
       "examples": [
         "examples/hexagonal-ledger",
@@ -56,12 +62,16 @@
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-migration",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-migration",
-      "tokens": 1319,
-      "sha256": "dea68865703453d2b5516b6e9cf7ba597bc3cf6b4f5eb629d8d18e8149327c1c",
+      "tokens": 1338,
+      "sha256": "01a5286b8a98bb07192d86c7e0bb9fea2c32488c82e170b2c8d98c7c0693ebbe",
       "sig_anchors": [
         "std.sys.Fs",
         "std.sys.MemFs",
-        "std.num"
+        "std.sys.IoError",
+        "std.Malformed",
+        "std.Overflow",
+        "std.num.parse_u64",
+        "std.num.clamp"
       ],
       "examples": [
         "examples/api-upgrade-fixture",
@@ -75,10 +85,11 @@
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-verification",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-verification",
-      "tokens": 1282,
-      "sha256": "a7675b9064293e5fe2b838b611e163ad848f3c3aafaa8ef658c4af712f091584",
+      "tokens": 1285,
+      "sha256": "344bf9c5b676c38b7548680e86676f21a22e7c9adf49f9d42819f0f1000fa642",
       "sig_anchors": [
         "verify",
+        "std.Tape",
         "std.Option",
         "std.Vec"
       ],

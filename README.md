@@ -12,10 +12,10 @@ Spec-driven, CI-verified [Agent Skills](https://agentskills.io/) for the **Blood
 <!-- BLOOD_COMPAT_MATRIX:START -->
 | Skill | Status | Verified Blood | `.blood` Examples | `SKILL.md` Budget | `.sig` Anchors |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1321 / 1800 tok | 6 |
-| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1309 / 1800 tok | 5 |
-| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1319 / 1800 tok | 3 |
-| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1282 / 1800 tok | 3 |
+| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1329 / 1800 tok | 8 |
+| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1334 / 1800 tok | 9 |
+| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1338 / 1800 tok | 7 |
+| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1285 / 1800 tok | 4 |
 
 > **Pinned baseline:** `v0.0.26` · **Last matrix sync (UTC):** `2026-12-29T01:56:26Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)
 <!-- BLOOD_COMPAT_MATRIX:END -->
@@ -43,7 +43,7 @@ curl -fsSL https://raw.githubusercontent.com/LfJohnVo/type-o/main/scripts/instal
 ### Zero-Dependency PowerShell Installer (Windows)
 
 ```powershell
-irm https://raw.githubusercontent.com/LfJohnVo/type-o/main/scripts/install.ps1 -OutFile install.ps1; .\install.ps1 -Client all; Remove-Item install.ps1
+$tmp = Join-Path ([IO.Path]::GetTempPath()) ("type-o-install-" + [Guid]::NewGuid().ToString("N") + ".ps1"); try { irm https://raw.githubusercontent.com/LfJohnVo/type-o/main/scripts/install.ps1 -OutFile $tmp -ErrorAction Stop; & $tmp -Client all } finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
 ```
 
 ### Supported Agent Clients & Destinations
@@ -62,10 +62,10 @@ irm https://raw.githubusercontent.com/LfJohnVo/type-o/main/scripts/install.ps1 -
 
 | Skill | Focus | Key Anchors |
 | :--- | :--- | :--- |
-| [`blood-migration`](skills/blood-migration/SKILL.md) | Deterministic `v0.0.x` upgrades via `std.sig`/`pkg.sig` diffs & `blood rewrite --to` | `std.sys.Fs`, `std.sys.MemFs`, `std.num` |
-| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | Hexagonal layering with `needs`/`provide`, `MemFs`, `Tasks.Deterministic` & `caps` audits | `std.sys.Fs`, `std.sys.MemFs`, `std.sys.Clock`, `std.sys.Stdio`, `std.tasks.Tasks` |
-| [`blood-verification`](skills/blood-verification/SKILL.md) | Finite-state model checking (`pkg/verify`), `std.Tape` shrinking, `where` & contracts | `verify`, `std.Option`, `std.Vec` |
-| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | Observable services with `pkg/http`, `pkg/sql`, `pkg/pg`, `pkg/otel` & `std.json` | `http`, `sql`, `pg`, `otel`, `std.json`, `std.sys.Clock` |
+| [`blood-migration`](skills/blood-migration/SKILL.md) | Deterministic `v0.0.x` upgrades via `std.sig`/`pkg.sig` diffs & `blood rewrite --to` | `std.sys.Fs`, `std.sys.MemFs`, `std.sys.IoError`, `std.Malformed`, `std.Overflow`, `std.num.parse_u64`, `std.num.clamp` |
+| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | Hexagonal layering with `needs`/`provide`, `MemFs`, `Tasks.Deterministic` & `caps` audits | `std.sys.Fs`, `std.sys.MemFs`, `std.sys.Clock.Test`, `std.sys.Stdio.Capture`, `std.sys.Env.Test`, `std.tasks.Tasks.Deterministic` |
+| [`blood-verification`](skills/blood-verification/SKILL.md) | Finite-state model checking (`pkg/verify`), `std.Tape` shrinking, `where` & contracts | `verify`, `std.Tape`, `std.Option`, `std.Vec` |
+| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | Observable services with `pkg/http`, `pkg/sql`, `pkg/pg`, `pkg/otel` & `std.json` | `http`, `sql`, `pg`, `otel`, `std.json`, `std.json.Cursor`, `std.SecureMap`, `std.sys.Clock` |
 
 ## How Live Drift Detection Works
 
@@ -87,10 +87,16 @@ All contracts live under [`openspec/project.md`](openspec/project.md):
 
 ## Local Verification
 
-Run every governance, token, drift, manifest, and unit check with one command:
+Run every Python governance, token, drift, manifest, and unit check with one command (`scripts/doctor.py` does not invoke the Blood compiler):
 
 ```bash
 python3 scripts/doctor.py
+```
+
+When the Blood toolchain is installed, run the executable example suite separately:
+
+```bash
+bash scripts/run-blood-examples.sh
 ```
 
 Or run individual checks directly:

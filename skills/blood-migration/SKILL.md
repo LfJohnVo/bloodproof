@@ -10,7 +10,7 @@ metadata:
   version: "0.1.0"
   verified-blood-version: "v0.0.26"
   token-budget: "1800"
-  sig-anchors: "std.sys.Fs,std.sys.MemFs,std.num"
+  sig-anchors: "std.sys.Fs,std.sys.MemFs,std.sys.IoError,std.Malformed,std.Overflow,std.num.parse_u64,std.num.clamp"
   examples: "examples/api-upgrade-fixture,examples/config-kv-rewrite"
 ---
 

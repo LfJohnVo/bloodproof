@@ -9,6 +9,8 @@ priv fn dispatch_json(body: str, declared_len: u64) -> u64 needs { std.sys.Clock
         return 400
     }
     try {
+        // Validate the entire JSON document before selective Cursor field extraction.
+        let _ = std.json.format_pretty(body)?
         let action_cur = std.json.Cursor.new(raw)
         let action = action_cur.field("action")?.as_str()?
         let amount_cur = std.json.Cursor.new(raw)
@@ -38,5 +40,7 @@ test "cursor router rejects zero amount and malformed JSON explicitly" {
         assert dispatch_json(zero, zero.len()) == 422
         let broken = "{\"action\":\"charge\""
         assert dispatch_json(broken, broken.len()) == 400
+        let trailing_bad = "{\"action\":\"charge\",\"amount\":1,\"extra\":}"
+        assert dispatch_json(trailing_bad, trailing_bad.len()) == 400
     }
 }

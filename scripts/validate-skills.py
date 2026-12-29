@@ -54,8 +54,17 @@ def estimate_tokens(text: str) -> int:
 
 def _strip_quotes(val: str) -> str:
     val = val.strip()
-    if len(val) >= 2 and ((val[0] == '"' and val[-1] == '"') or (val[0] == "'" and val[-1] == "'")):
+    if not val:
+        return val
+    if val[0] in ('"', "'"):
+        quote = val[0]
+        if len(val) < 2 or val[-1] != quote:
+            raise ValueError(f"Unbalanced quote in YAML scalar: {val!r}")
         return val[1:-1]
+    if val[0] in ("[", "{"):
+        raise ValueError(f"Unsupported or malformed YAML flow collection scalar: {val!r}")
+    if val.endswith(('"', "'")):
+        raise ValueError(f"Unexpected trailing quote in YAML scalar: {val!r}")
     return val
 
 

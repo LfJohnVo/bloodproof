@@ -82,10 +82,33 @@ try {
         New-Item -ItemType Directory -Path $DestRoot -Force | Out-Null
         foreach ($sd in $SkillDirs) {
             $DestSkill = Join-Path $DestRoot $sd.Name
-            if (Test-Path -LiteralPath $DestSkill) {
-                Remove-Item -LiteralPath $DestSkill -Recurse -Force
+            $Nonce = [Guid]::NewGuid().ToString("N")
+            $StageSkill = Join-Path $DestRoot (".$($sd.Name).tmp.$Nonce")
+            $BackupSkill = Join-Path $DestRoot (".$($sd.Name).bak.$Nonce")
+            try {
+                Copy-Item -LiteralPath $sd.FullName -Destination $StageSkill -Recurse -Force
+                $HadPrevious = Test-Path -LiteralPath $DestSkill
+                if ($HadPrevious) {
+                    Rename-Item -LiteralPath $DestSkill -NewName (Split-Path -Leaf $BackupSkill)
+                }
+                try {
+                    Rename-Item -LiteralPath $StageSkill -NewName $sd.Name
+                }
+                catch {
+                    if ($HadPrevious -and (Test-Path -LiteralPath $BackupSkill)) {
+                        Rename-Item -LiteralPath $BackupSkill -NewName $sd.Name
+                    }
+                    throw
+                }
+                if (Test-Path -LiteralPath $BackupSkill) {
+                    Remove-Item -LiteralPath $BackupSkill -Recurse -Force
+                }
             }
-            Copy-Item -LiteralPath $sd.FullName -Destination $DestSkill -Recurse -Force
+            finally {
+                if (Test-Path -LiteralPath $StageSkill) {
+                    Remove-Item -LiteralPath $StageSkill -Recurse -Force
+                }
+            }
             Write-Host "Installed $($sd.Name) -> $DestSkill"
         }
     }

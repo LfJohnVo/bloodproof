@@ -24,7 +24,6 @@ while [ "$#" -gt 0 ]; do
   esac
 done
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 TMP_DIR=""
 cleanup() {
   if [ -n "$TMP_DIR" ] && [ -d "$TMP_DIR" ]; then
@@ -34,6 +33,7 @@ cleanup() {
 trap cleanup EXIT
 
 if [ "$LOCAL_MODE" = "true" ]; then
+  SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]:-$0}")" && pwd)"
   SOURCE_SKILLS="$(cd "${SCRIPT_DIR}/.." && pwd)/skills"
 else
   TMP_DIR="$(mktemp -d)"
@@ -83,8 +83,23 @@ for c in "${CLIENTS[@]}"; do
   for s_path in "${SKILL_PATHS[@]}"; do
     [ -d "$s_path" ] || { echo "ERROR: Skill not found: $s_path" >&2; exit 1; }
     S_NAME="$(basename "$s_path")"
-    rm -rf "${DEST_DIR:?}/${S_NAME}"
-    cp -a "$s_path" "${DEST_DIR}/${S_NAME}"
-    echo "Installed ${S_NAME} -> ${DEST_DIR}/${S_NAME}"
+    DEST_SKILL="${DEST_DIR}/${S_NAME}"
+    STAGE_DIR="${DEST_DIR}/.${S_NAME}.tmp.$$"
+    BACKUP_DIR="${DEST_DIR}/.${S_NAME}.bak.$$"
+    rm -rf "$STAGE_DIR" "$BACKUP_DIR"
+    cp -a "$s_path" "$STAGE_DIR"
+    if [ -e "$DEST_SKILL" ]; then
+      mv "$DEST_SKILL" "$BACKUP_DIR"
+    fi
+    if ! mv "$STAGE_DIR" "$DEST_SKILL"; then
+      if [ -e "$BACKUP_DIR" ]; then
+        mv "$BACKUP_DIR" "$DEST_SKILL"
+      fi
+      rm -rf "$STAGE_DIR"
+      echo "ERROR: Failed to replace ${DEST_SKILL}." >&2
+      exit 1
+    fi
+    rm -rf "$BACKUP_DIR"
+    echo "Installed ${S_NAME} -> ${DEST_SKILL}"
   done
 done
