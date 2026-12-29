@@ -78,13 +78,13 @@
     },
     {
       "name": "blood-migration",
-      "version": "0.1.0",
-      "description": "Migrate Blood projects deterministically across v0.0.x releases using std.sig/pkg.sig diffs and blood rewrite --to. Use when upgrading BLOOD_VERSION, fixing breaking API signatures, or reconciling package.blood caps after a compiler update.",
+      "version": "0.2.0",
+      "description": "Migrate Blood projects deterministically across v0.0.x releases using std.sig/pkg.sig diffs and blood rewrite --to. Use when upgrading the Blood toolchain, fixing breaking API signatures, or reconciling package.blood caps after a compiler update.",
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-migration",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-migration",
-      "tokens": 1338,
-      "sha256": "01a5286b8a98bb07192d86c7e0bb9fea2c32488c82e170b2c8d98c7c0693ebbe",
+      "tokens": 1436,
+      "sha256": "f4c57ac0c54fa88f70b430b2e3671fd2e643f9b8f558c5a921e6dd57bfe96f5e",
       "sig_anchors": [
         "std.sys.Fs",
         "std.sys.MemFs",

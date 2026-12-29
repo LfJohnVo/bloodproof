@@ -1,13 +1,13 @@
 ---
 name: blood-migration
-description: Migrate Blood projects deterministically across v0.0.x releases using std.sig/pkg.sig diffs and blood rewrite --to. Use when upgrading BLOOD_VERSION, fixing breaking API signatures, or reconciling package.blood caps after a compiler update.
+description: Migrate Blood projects deterministically across v0.0.x releases using std.sig/pkg.sig diffs and blood rewrite --to. Use when upgrading the Blood toolchain, fixing breaking API signatures, or reconciling package.blood caps after a compiler update.
 license: MIT
-compatibility: Requires Blood toolchain v0.0.26+ (blood check, blood test, blood map --sig, blood rewrite --to) on x86-64.
+compatibility: Requires Blood toolchain v0.0.26+ (blood check, blood test, blood map --sig). blood rewrite needs Linux or macOS. CI verifies on Linux x86-64.
 allowed-tools: Read Glob Grep Bash
 metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/type-o
-  version: "0.1.0"
+  version: "0.2.0"
   verified-blood-version: "v0.0.26"
   token-budget: "1800"
   sig-anchors: "std.sys.Fs,std.sys.MemFs,std.sys.IoError,std.Malformed,std.Overflow,std.num.parse_u64,std.num.clamp"
@@ -16,23 +16,23 @@ metadata:
 
 # Blood Migration (`v0.0.x` Upgrade Workflow)
 
-> Assumes baseline Blood syntax from `~/.blood/share/skill/SKILL.md`. Use this skill strictly for deterministic version upgrades, signature diffing, and `package.blood` capability reconciliation.
+> Assumes baseline Blood syntax from the official skill (`~/.blood/default/share/skill/SKILL.md` or `blood guide language`). Use this skill strictly for deterministic version upgrades, signature diffing, and `package.blood` capability reconciliation.
 
 ## When to Use & Prerequisite
 
 - Upgrading a Blood project between `anomalyco/blood` pre-alpha releases (e.g., `v0.0.25` -> `v0.0.26`).
 - Resolving compiler errors caused by renamed or changed entries in `std.sig` or `pkg.sig`.
 - Responding to an automated `blood-drift` Issue or Draft PR.
-- **Prerequisite:** Verify available signatures locally with `blood map --sig <symbol>` or inspect `~/.blood/share/skill/{std,pkg}.sig` before editing any source file.
+- **Prerequisite:** Install the target toolchain, then read its `UPGRADE.md` and `api-diff.txt` in `~/.blood/toolchains/v<X.Y.Z>/share/migrations/` before editing any source file.
 
 ## Core Rules
 
 1. **Diff signatures before editing code.** Run `scripts/compare-sigs.sh` (or `blood map --sig`) to list exact removals and type changes between the old and target toolchains.
-2. **Classify every break into one of three buckets:** mechanical rename (`.Replace` rule), capability grant shift (`package.blood` `caps`), or behavioral/signature redesign (manual adapter update).
-3. **Prefer `blood rewrite --to` for mechanical API renames.** Apply typed `.Replace` rules instead of fragile regex edits across `.blood` files.
+2. **Classify every break into one of three buckets:** mechanical rename (`.Rename` rule), capability grant shift (`package.blood` `caps`), or behavioral/signature redesign (manual adapter update).
+3. **Update the lockfile, then rewrite.** Run `blood pkg update` first: a stale `package.lock` fails even the preview. Then prefer `blood rewrite --to X.Y.Z` over regex edits; it previews until you pass `--apply`.
 4. **Update `package.blood` with minimal grants.** Add only the exact capability (`.Fs`, `.Net`, `.Clock`, `.Stdio`) required by the migrated call site; never grant broad defaults.
 5. **Preserve checked failure rows and `v0.0.26` syntax.** Put `needs { ... } fails { ... }` after `-> T`, write `let x = ...` (no `let mut`), and keep `pub`/`priv` explicit.
-6. **Record the verified version.** Only bump `BLOOD_VERSION` once `blood check`, `blood lint`, and `blood test` exit `0` across all packages.
+6. **Merge the version bump last.** Commit the new `toolchain:` pin and `package.lock` only once `blood check`, `blood lint`, and `blood test` exit `0` across all packages.
 
 ## Canonical Pattern
 
@@ -51,15 +51,16 @@ priv fn load_timeout_ms(path: str) -> u64 needs { std.sys.Fs } fails { std.sys.I
 
 - **Do not guess API names** from Rust, Go, or older Blood docs; confirm every replacement symbol in `std.sig` or `pkg.sig` first.
 - **Do not silence migration failures** by deleting tests, hardcoding fallback return values, or weakening `where` refinements.
-- **Do not use global string replace** for overloaded method names; use typed rewrite rules.
+- **Do not use global string replace** for overloaded method names; use typed rewrite rules. `.Rename` lists `x.method()` calls as notes instead of editing them: fix those by hand.
 - **Do not mix unrelated refactors** into a version-bump commit. Keep migration PRs atomic and reversible.
 
 ## Verification Loop
 
 ```bash
-bash scripts/compare-sigs.sh ~/.blood-prev/share/skill ~/.blood/share/skill
+bash scripts/compare-sigs.sh ~/.blood/toolchains/v0.0.25/share/skill ~/.blood/toolchains/v0.0.26/share/skill > /tmp/sig.diff
+cd examples/api-upgrade-fixture
 blood map --sig 'std.num.*'
-cd examples/api-upgrade-fixture && blood check && blood lint && blood test
+blood check && blood lint && blood test
 ```
 
 If a symbol is missing from `std.sig` / `pkg.sig`, stop and consult the target release notes before changing domain logic.
@@ -69,8 +70,8 @@ If a symbol is missing from `std.sig` / `pkg.sig`, stop and consult the target r
 | File | Open When |
 | :--- | :--- |
 | [references/sig-diff-playbook.md](references/sig-diff-playbook.md) | Classifying breaking changes in `std.sig` and `pkg.sig` |
-| [references/rewrite-rules-catalog.md](references/rewrite-rules-catalog.md) | Writing typed `.Replace` rules for `blood rewrite --to` |
+| [references/rewrite-rules-catalog.md](references/rewrite-rules-catalog.md) | Running `blood rewrite` and writing your own `Migration` rules |
 | [scripts/compare-sigs.sh](scripts/compare-sigs.sh) | Running a local diff between two Blood toolchains |
-| [examples/api-upgrade-fixture/package.blood](examples/api-upgrade-fixture/package.blood) | Checking minimal post-migration manifest |
+| [examples/api-upgrade-fixture/package.blood](examples/api-upgrade-fixture/package.blood) | Checking a `caps: []` post-migration manifest |
 | [examples/api-upgrade-fixture/migration_tests.blood](examples/api-upgrade-fixture/migration_tests.blood) | Inspecting the full executable migration fixture |
 | [examples/config-kv-rewrite/kv_rewrite_tests.blood](examples/config-kv-rewrite/kv_rewrite_tests.blood) | Migrating line-oriented `key=value` config parsing |

@@ -14,7 +14,7 @@ Spec-driven, CI-verified [Agent Skills](https://agentskills.io/) for the **Blood
 | :--- | :--- | :--- | :---: | :---: | :---: |
 | [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.26` | 3 | 1485 / 1800 tok | 21 |
 | [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1468 / 1800 tok | 16 |
-| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1338 / 1800 tok | 7 |
+| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1436 / 1800 tok | 7 |
 | [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.26` | 3 | 1474 / 1800 tok | 7 |
 
 > **Pinned baseline:** `v0.0.26` · **Last matrix sync (UTC):** `2026-12-29T04:25:56Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)

@@ -26,7 +26,7 @@
       "status": "pass",
       "verified_version": "v0.0.26",
       "examples": 2,
-      "tokens": 1338,
+      "tokens": 1436,
       "token_budget": 1800,
       "sig_anchors": 7
     },

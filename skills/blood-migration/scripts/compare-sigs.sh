@@ -2,9 +2,11 @@
 set -euo pipefail
 
 # Compare std.sig and pkg.sig between two local Blood share/skill directories.
+# Each definition is one line, and releases move whole blocks around, so both sides are
+# sorted first: an unsorted diff reports every moved line as removed and added.
 # Exit 0 even when ordinary diffs exist (diff rc=1); propagate diff errors (rc>1)
 # and return non-zero when a required signature file is missing.
-# Usage: bash scripts/compare-sigs.sh <prev-sig-dir> <next-sig-dir>
+# Usage: bash scripts/compare-sigs.sh <prev-sig-dir> <next-sig-dir> > sig.diff
 
 if [ "$#" -ne 2 ]; then
   echo "Usage: $0 <prev-sig-dir> <next-sig-dir>" >&2
@@ -19,7 +21,8 @@ for name in std.sig pkg.sig; do
   echo "=== Diff: ${name} ==="
   if [ -f "${PREV_DIR}/${name}" ] && [ -f "${NEXT_DIR}/${name}" ]; then
     set +e
-    diff -u "${PREV_DIR}/${name}" "${NEXT_DIR}/${name}"
+    diff -U0 --label "previous/${name}" --label "next/${name}" \
+      <(LC_ALL=C sort "${PREV_DIR}/${name}") <(LC_ALL=C sort "${NEXT_DIR}/${name}")
     DIFF_RC=$?
     set -e
     if [ "$DIFF_RC" -gt 1 ]; then
