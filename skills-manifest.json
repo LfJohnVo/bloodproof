@@ -14,7 +14,7 @@
       "path": "skills/blood-backend-api",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-backend-api",
       "tokens": 1263,
-      "sha256": "f6763c658e83fee63a5eae5679e01cca86320749a8330188e42ad122d9e22475",
+      "sha256": "c00b3a247e1625433b3d410fdad212603fd2554d70a8bae50e79ae95cbaa2cc6",
       "sig_anchors": [
         "http",
         "sql",
@@ -35,7 +35,7 @@
       "path": "skills/blood-effects-architecture",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-effects-architecture",
       "tokens": 1251,
-      "sha256": "1a25968b5c0c976d6decbeedf92bd78dc64a31719301161cf6c2735b4e4477ed",
+      "sha256": "8fd73f1f1c29f72f1cac537b8339953b92fdf4f57b137188673a7db0dfb225ea",
       "sig_anchors": [
         "std.sys.Fs",
         "std.sys.MemFs",
@@ -55,7 +55,7 @@
       "path": "skills/blood-migration",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-migration",
       "tokens": 1267,
-      "sha256": "37d4046339ee8b7bc1d4935809e9ece49e04f98bd78bfa87eaf3cd82f8f36e22",
+      "sha256": "8100070de900f2addb0a4266429a54044e78cba9bebc57758154740a22f8ec6b",
       "sig_anchors": [
         "std.sys.Fs",
         "std.sys.MemFs",
@@ -73,7 +73,7 @@
       "path": "skills/blood-verification",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-verification",
       "tokens": 1225,
-      "sha256": "cc1dacd8979eeb389dac0c261bb64cbf0a03cc04d3f02b243e91d959bdaa6692",
+      "sha256": "422b1ed232aee8b17fcccc3610392e603e3e6e1610667e6d6b015f1a552a0d95",
       "sig_anchors": [
         "verify",
         "std.Option",

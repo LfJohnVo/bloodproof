@@ -24,6 +24,7 @@ def load_module(name: str, path: Path):
 vs = load_module("validate_skills_test_mod", SCRIPTS_DIR / "validate-skills.py")
 sd = load_module("sig_diff_test_mod", SCRIPTS_DIR / "sig-diff.py")
 ucm = load_module("update_compat_matrix_test_mod", SCRIPTS_DIR / "update-compat-matrix.py")
+vo = load_module("validate_openspec_test_mod", SCRIPTS_DIR / "validate-openspec.py")
 
 
 class ValidateSkillsTests(unittest.TestCase):
@@ -171,6 +172,46 @@ class CompatMatrixTests(unittest.TestCase):
         )
         self.assertIn("\nnew\n", updated)
         self.assertNotIn("\nold\n", updated)
+
+    def test_sha256_dir_normalizes_crlf_line_endings(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            a = Path(tmp) / "a"
+            b = Path(tmp) / "b"
+            a.mkdir()
+            b.mkdir()
+            (a / "SKILL.md").write_bytes(b"line1\nline2\n")
+            (a / "ref.md").write_bytes(b"hello\n")
+            (b / "SKILL.md").write_bytes(b"line1\r\nline2\r\n")
+            (b / "ref.md").write_bytes(b"hello\r\n")
+            self.assertEqual(ucm.sha256_dir(a), ucm.sha256_dir(b))
+
+
+class ValidateOpenSpecTests(unittest.TestCase):
+    def test_check_workflows_rejects_unpinned_action_and_missing_permissions(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            wf_dir = root / ".github" / "workflows"
+            wf_dir.mkdir(parents=True)
+            (wf_dir / "bad.yml").write_text(
+                "name: Bad\n"
+                "on: [push]\n"
+                "jobs:\n"
+                "  test:\n"
+                "    runs-on: ubuntu-24.04\n"
+                "    steps:\n"
+                "      - uses: actions/checkout@v4\n",
+                encoding="utf-8",
+            )
+            orig_root = vo.ROOT
+            try:
+                vo.ROOT = root
+                errors: list[str] = []
+                vo.check_workflows(errors)
+            finally:
+                vo.ROOT = orig_root
+            joined = "\n".join(errors)
+            self.assertIn("permissions: {}", joined)
+            self.assertIn("not pinned to a 40-char commit SHA", joined)
 
 
 if __name__ == "__main__":

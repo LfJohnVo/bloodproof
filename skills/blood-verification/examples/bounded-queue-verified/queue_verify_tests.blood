@@ -72,10 +72,28 @@ priv fn xorshift64(x: u64) -> u64 {
     b ^ (b << 17)
 }
 
-test "refinement type rejects out-of-range capacities" {
+test "refinement type enforces exact boundary capacities" {
     assert Capacity.check(0) is .None
-    assert Capacity.check(65) is .None
+    assert Capacity.check(1) is .Some(_)
     assert Capacity.check(16) is .Some(_)
+    assert Capacity.check(64) is .Some(_)
+    assert Capacity.check(65) is .None
+}
+
+test "closed queue drains monotonically and rejects new pushes" {
+    let q = QueueState { cap: 2, len: 0, closed: false }
+    q = step(q, .Push)
+    q = step(q, .Push)
+    q = step(q, .Push)
+    assert q.len == 2
+    q = step(q, .Close)
+    assert q.closed
+    q = step(q, .Push)
+    assert q.len == 2
+    q = step(q, .Pop)
+    q = step(q, .Pop)
+    q = step(q, .Pop)
+    assert q.len == 0 && q.closed
 }
 
 test "exhaustive finite-state model preserves bounds and closed monotonicity" {

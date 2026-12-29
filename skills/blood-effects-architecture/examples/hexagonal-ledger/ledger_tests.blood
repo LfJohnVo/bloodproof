@@ -58,3 +58,20 @@ test "concurrent batch joins deterministically" {
         assert batch_totals(100, 200) == 330
     }
 }
+
+test "sequential provide blocks start clean isolated state including Env.Test" {
+    provide { std.sys.Env.Test, std.sys.Clock.Test, std.sys.Stdio.Capture } {
+        assert std.sys.Env.var("LEDGER_MODE") is .None
+        std.sys.Env.Test.set("LEDGER_MODE", "dry-run")
+        assert (std.sys.Env.var("LEDGER_MODE") ?? "") == "dry-run"
+        std.sys.Clock.Test.advance(std.time.nanos(99))
+        std.sys.Stdio.write_out("first\n")?
+        assert std.sys.Clock.now() == 99
+        assert std.sys.Stdio.Capture.stdout_text()? == "first\n"
+    }
+    provide { std.sys.Env.Test, std.sys.Clock.Test, std.sys.Stdio.Capture } {
+        assert std.sys.Env.var("LEDGER_MODE") is .None
+        assert std.sys.Clock.Test.reading() == 0
+        assert std.sys.Stdio.Capture.stdout_text()? == ""
+    }
+}

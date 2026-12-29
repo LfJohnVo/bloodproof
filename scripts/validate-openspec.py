@@ -90,17 +90,29 @@ def check_openspec(errors: list[str]) -> None:
         if "**WHEN**" not in text or "**THEN**" not in text:
             errors.append(f"{spec_path.relative_to(ROOT)} scenarios must include **WHEN** and **THEN** clauses.")
 
-    change_dir = ROOT / "openspec" / "changes" / "001-bootstrap-blood-skills"
-    for fname in ("proposal.md", "design.md", "tasks.md"):
-        fpath = change_dir / fname
-        if not fpath.is_file():
-            errors.append(f"Missing change artifact: {fpath.relative_to(ROOT)}")
-    tasks_path = change_dir / "tasks.md"
-    if tasks_path.is_file():
-        tasks_text = read_utf8(tasks_path)
-        task_matches = TASK_ID_RE.findall(tasks_text)
-        if len(task_matches) < 10:
-            errors.append(f"openspec/changes/001-bootstrap-blood-skills/tasks.md must list >= 10 atomic tasks (found {len(task_matches)}).")
+    changes_root = ROOT / "openspec" / "changes"
+    if not changes_root.is_dir():
+        errors.append("Missing openspec/changes directory.")
+        return
+    change_dirs = sorted(p for p in changes_root.iterdir() if p.is_dir())
+    if not change_dirs:
+        errors.append("No change directories found under openspec/changes/.")
+        return
+    for change_dir in change_dirs:
+        for fname in ("proposal.md", "design.md", "tasks.md"):
+            fpath = change_dir / fname
+            if not fpath.is_file():
+                errors.append(f"Missing change artifact: {fpath.relative_to(ROOT)}")
+        tasks_path = change_dir / "tasks.md"
+        if tasks_path.is_file():
+            tasks_text = read_utf8(tasks_path)
+            task_matches = TASK_ID_RE.findall(tasks_text)
+            if not task_matches:
+                errors.append(f"{tasks_path.relative_to(ROOT)} must list atomic tasks (`T01`..).")
+            elif change_dir.name == "001-bootstrap-blood-skills" and len(task_matches) < 10:
+                errors.append(
+                    f"{tasks_path.relative_to(ROOT)} must list >= 10 atomic tasks (found {len(task_matches)})."
+                )
 
 
 def check_placeholders(errors: list[str]) -> None:

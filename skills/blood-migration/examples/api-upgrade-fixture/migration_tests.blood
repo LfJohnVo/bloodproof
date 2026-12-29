@@ -26,7 +26,35 @@ test "migrated timeout loader handles empty file and upper bound" {
     provide { std.sys.MemFs } {
         std.sys.Fs.write("/empty.txt", b"")?
         assert bounded_timeout(load_timeout_ms("/empty.txt")?) == 250
+        std.sys.Fs.write("/low.txt", b"0\n")?
+        assert bounded_timeout(load_timeout_ms("/low.txt")?) == 10
         std.sys.Fs.write("/high.txt", b"99999\n")?
         assert bounded_timeout(load_timeout_ms("/high.txt")?) == 5000
+    }
+}
+
+test "migrated timeout loader surfaces Malformed and Overflow explicitly" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("/bad.txt", b"not-a-number\n")?
+        let saw_malformed = try {
+            let _ = load_timeout_ms("/bad.txt")?
+            false
+        } catch {
+            std.Malformed { .. } => true
+            std.Overflow { .. } => false
+            std.sys.IoError { .. } => false
+        }
+        assert saw_malformed
+
+        std.sys.Fs.write("/overflow.txt", b"99999999999999999999999999\n")?
+        let saw_overflow = try {
+            let _ = load_timeout_ms("/overflow.txt")?
+            false
+        } catch {
+            std.Overflow { .. } => true
+            std.Malformed { .. } => false
+            std.sys.IoError { .. } => false
+        }
+        assert saw_overflow
     }
 }

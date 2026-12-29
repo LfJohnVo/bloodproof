@@ -45,6 +45,15 @@ priv fn get_order_response(id: u64) -> str needs { OrderRepo } {
     }
 }
 
+priv fn parse_order_response(body: str) -> str {
+    try {
+        let order = std.json.decode<Order>(body)?
+        http_json_response(200, "OK", std.json.encode(order))
+    } catch {
+        std.json.Bad { .. } => http_json_response(400, "Bad Request", "{\"error\":\"malformed_json\"}")
+    }
+}
+
 test "derived Order serializes and parses cleanly with Cursor" {
     let original = Order { id: 42, customer: "alice", total_cents: 1990 }
     let encoded = std.json.encode(original)
@@ -54,6 +63,20 @@ test "derived Order serializes and parses cleanly with Cursor" {
     let raw = std.bytes.of_str(encoded)
     let c = std.json.Cursor.new(raw)
     assert c.field("total_cents")?.as_u64()? == 1990
+}
+
+test "malformed JSON returns explicit 400 Bad Request without swallowing errors" {
+    let bad = parse_order_response("{not-valid-json")
+    assert bad.starts_with("HTTP/1.1 400 Bad Request")
+    assert bad.contains("malformed_json")
+}
+
+test "untrusted request keys use std.SecureMap for HashDoS safety" {
+    let routes = std.SecureMap.new<str, u64>()
+    routes.insert("GET /orders/42", 200)
+    routes.insert("GET /orders/99", 404)
+    assert routes.get("GET /orders/42")? == 200
+    assert routes.get("GET /orders/99")? == 404
 }
 
 test "forwarding telemetry layer serves in-process order responses" {
