@@ -33,10 +33,10 @@
     "blood-verification": {
       "status": "pass",
       "verified_version": "v0.0.26",
-      "examples": 2,
-      "tokens": 1285,
+      "examples": 3,
+      "tokens": 1474,
       "token_budget": 1800,
-      "sig_anchors": 4
+      "sig_anchors": 7
     }
   }
 }

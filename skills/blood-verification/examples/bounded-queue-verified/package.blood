@@ -1,3 +1,4 @@
 Package {
     name: "bounded_queue_verified"
+    caps: []
 }

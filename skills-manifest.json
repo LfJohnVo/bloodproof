@@ -94,20 +94,24 @@
     },
     {
       "name": "blood-verification",
-      "version": "0.1.0",
+      "version": "0.2.0",
       "description": "Verify Blood invariants with pkg/verify model checking, std.Tape property tests, where refinements, and requires/ensures contracts. Use when writing formal specs or guarding invariants.",
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-verification",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-verification",
-      "tokens": 1285,
-      "sha256": "344bf9c5b676c38b7548680e86676f21a22e7c9adf49f9d42819f0f1000fa642",
+      "tokens": 1474,
+      "sha256": "9a8bd90a24faa5ae6d1443cfecc1e4f3ec61d27188b4ff6224fecda80f264453",
       "sig_anchors": [
         "verify",
+        "verify.Model",
+        "verify.Proof",
+        "verify.breaks",
         "std.Tape",
         "std.Option",
         "std.Vec"
       ],
       "examples": [
+        "examples/lease-model-checked",
         "examples/bounded-queue-verified",
         "examples/lease-lock-protocol"
       ]

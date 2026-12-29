@@ -1,0 +1,95 @@
+/// Two-client lease lock proved with `pkg/verify`. The explorer visits every reachable state,
+/// a planted bug shows that the invariant can fail, and a depth limit is never taken for a proof.
+namespace lease_model_checked
+
+@derive(Eq, Hash, Copy)
+priv struct Lease {
+    priv holder_a: bool
+    priv holder_b: bool
+    priv epoch: u64
+}
+
+@derive(Eq, Hash, Copy)
+priv enum LeaseAct {
+    AcquireA
+    ReleaseA
+    AcquireB
+    ReleaseB
+}
+
+/// `guarded: false` plants the bug: a client acquires without looking at the current holder.
+@derive(Copy)
+priv struct LeaseSpec {
+    priv max_epoch: u64
+    priv guarded: bool
+}
+
+priv fn may_acquire(m: LeaseSpec, s: Lease) -> bool {
+    s.epoch < m.max_epoch && (!m.guarded || (!s.holder_a && !s.holder_b))
+}
+
+impl verify.Model<Lease, LeaseAct> for LeaseSpec {
+    fn init(_m: Self, mut out: Vec<Lease>) {
+        out.push(Lease { holder_a: false, holder_b: false, epoch: 0 })
+    }
+
+    fn actions(m: Self, s: Lease, mut out: Vec<LeaseAct>) {
+        if may_acquire(m, s) {
+            out.push(.AcquireA)
+            out.push(.AcquireB)
+        }
+        if s.holder_a { out.push(.ReleaseA) }
+        if s.holder_b { out.push(.ReleaseB) }
+    }
+
+    fn step(m: Self, s: Lease, a: LeaseAct) -> Option<Lease> {
+        match a {
+            .AcquireA => if may_acquire(m, s) {
+                .Some(Lease { holder_a: true, holder_b: s.holder_b, epoch: s.epoch + 1 })
+            } else {
+                .None
+            }
+            .AcquireB => if may_acquire(m, s) {
+                .Some(Lease { holder_a: s.holder_a, holder_b: true, epoch: s.epoch + 1 })
+            } else {
+                .None
+            }
+            .ReleaseA => if s.holder_a {
+                .Some(Lease { holder_a: false, holder_b: s.holder_b, epoch: s.epoch })
+            } else {
+                .None
+            }
+            .ReleaseB => if s.holder_b {
+                .Some(Lease { holder_a: s.holder_a, holder_b: false, epoch: s.epoch })
+            } else {
+                .None
+            }
+        }
+    }
+
+    fn check(_m: Self, s: Lease, mut broken: Vec<verify.FailureId>) {
+        if s.holder_a && s.holder_b {
+            broken.push(verify.FailureId.invariant("lease", verify.FailureKind.Custom("two_holders")))
+        }
+    }
+}
+
+priv fn explore(guarded: bool, max_depth: Option<u64>) -> verify.Proof<LeaseAct> {
+    verify.spec<LeaseSpec, Lease, LeaseAct>(LeaseSpec { max_epoch: 3, guarded: guarded })
+        .try_explore(.{ name: "lease", max_depth: max_depth })
+        .verdict
+}
+
+test "two clients never hold the lease at once" {
+    assert explore(true, .None) is verify.Proof.Proved { .. }
+}
+
+test "the invariant catches a client that skips the guard" {
+    let mutant = explore(false, .None)
+    let two_holders = verify.FailureKind.Custom("two_holders")
+    verify.breaks("unguarded_acquire", mutant, op: .Some("lease"), kind: .Some(two_holders)).assert_caught()
+}
+
+test "a run cut short by max_depth is Bounded, not Proved" {
+    assert explore(true, .Some(1)) is verify.Proof.Bounded { .. }
+}

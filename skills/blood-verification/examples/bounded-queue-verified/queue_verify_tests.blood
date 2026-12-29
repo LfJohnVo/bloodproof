@@ -1,5 +1,5 @@
 /// Bounded queue verified with `where` refinement types, `requires`/`ensures`
-/// contracts, exhaustive finite-state reachability checks, and deterministic PRNG sweeps.
+/// contracts, exhaustive finite-state reachability checks, and shrinking `std.Tape` runs.
 namespace bounded_queue_verified
 
 pub type Capacity = u64 where self >= 1 && self <= 64
@@ -66,12 +66,6 @@ priv fn explore_all_reachable(cap: u64) -> u64 {
     visited.len()
 }
 
-priv fn xorshift64(x: u64) -> u64 {
-    let a = x ^ (x << 13)
-    let b = a ^ (a >> 7)
-    b ^ (b << 17)
-}
-
 test "refinement type enforces exact boundary capacities" {
     assert Capacity.check(0) is .None
     assert Capacity.check(1) is .Some(_)
@@ -102,18 +96,13 @@ test "exhaustive finite-state model preserves bounds and closed monotonicity" {
     assert states == 8
 }
 
-test "push pop and close sequences preserve invariants across PRNG sweep" {
-    let seed: u64 = 0x9e37_79b9_7f4a_7c15
-    let cap_raw = (seed % 16) + 1
-    let .Some(cap) = Capacity.check(cap_raw) else { assert false; return }
-    let state = QueueState { cap: cap, len: 0, closed: false }
-    for _ in 0..64 {
-        seed = xorshift64(seed)
-        let action: QueueAction = match seed % 3 {
-            0 => .Push
-            1 => .Pop
-            _ => .Close
-        }
+/// `blood test` runs seeds 0-7 and shrinks a failure to a `--replay` token. Small capacities
+/// and few closes let the runs reach a full queue.
+test "drawn sequences keep the bounds and a closed queue never grows" (seed: u64, mut t: std.Tape) {
+    let state = QueueState { cap: t.uint_span(1, 8), len: 0, closed: false }
+    for _ in 0..t.pick(65) {
+        let roll = t.pick(16)
+        let action: QueueAction = if roll < 9 { .Push } else if roll < 15 { .Pop } else { .Close }
         let prev = state
         state = step(state, action)
         assert state.len <= state.cap
