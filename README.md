@@ -1,13 +1,93 @@
-# `LfJohnVo/type-o` — Verified Agent Skills for Blood
+# type-o: tested agent skills for the Blood programming language
 
-![Verified Blood Toolchain](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/LfJohnVo/type-o/main/badges/blood-compat.json)
-[![Blood Drift Watch](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml/badge.svg)](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)
+[![Verified Blood Toolchain](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/LfJohnVo/type-o/main/badges/blood-compat.json)](compatibility.json)
 [![CI](https://github.com/LfJohnVo/type-o/actions/workflows/ci.yml/badge.svg)](https://github.com/LfJohnVo/type-o/actions/workflows/ci.yml)
+[![Blood Drift Watch](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml/badge.svg)](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)
+[![Release](https://img.shields.io/github/v/release/LfJohnVo/type-o)](https://github.com/LfJohnVo/type-o/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-Spec-driven, CI-verified [Agent Skills](https://agentskills.io/) for the **Blood** programming language ([`anomalyco/blood`](https://github.com/anomalyco/blood)). Every skill is anchored to real `std.sig` / `pkg.sig` symbols, bounded by strict token budgets, and backed by deterministic `.blood` test packages verified continuously by GitHub Actions.
+`type-o` gives coding agents four [Agent Skills](https://agentskills.io/) for [Blood](https://blood-lang.org) ([`anomalyco/blood`](https://github.com/anomalyco/blood)). They cover HTTP and database services, side-effect isolation, verification, and upgrades between `v0.0.x` releases.
 
-## Live Blood Compatibility Matrix
+Blood is pre-alpha and ships a new release almost every day, so advice about it goes stale fast. Here, every `std` or package symbol a skill names is checked against the compiler's own signature files, and every Blood snippet comes from a package that CI compiles, lints, and tests on a pinned release.
+
+## Install
+
+```bash
+npx skills add LfJohnVo/type-o
+```
+
+The command asks which skills to install and for which agents: Antigravity, Claude Code, Codex, Cursor, OpenCode, or any other that the [`skills`](https://github.com/vercel-labs/skills) CLI supports.
+
+When a script or an agent runs it, nobody can answer. Name the agent instead: `npx skills add LfJohnVo/type-o --yes --agent codex` installs all four skills for Codex.
+
+Then ask your agent for something a skill covers, such as "add a typed `/orders` endpoint in Blood, with tests".
+
+No Node.js? See [other ways to install](#other-ways-to-install).
+
+## Example
+
+This code comes from [`orders-http-sqlite`](skills/blood-backend-api/examples/orders-http-sqlite/), one of the packages CI runs. A typed service becomes an HTTP API:
+
+```blood
+@derive(http.Api)
+pub service Orders {
+    @http.get(path: "/orders/{id}")
+    fn get(id: i64) -> Order fails { std.NotFound, OrderError }
+
+    @http.post(path: "/orders", status: 201)
+    @http.body(draft)
+    fn place(draft: Order.Draft) -> Order fails { OrderError }
+}
+```
+
+Its test calls the API through the generated client and runs real SQL, without opening a socket or a file:
+
+```blood
+test "a placed order can be read back through the typed client" {
+    provide { std.sys.Clock.Test, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
+        create_schema()?
+        let api = Orders.Http.Client { base: "http://local" }
+        let placed = api.place(Order.Draft { customer: "ada", total_cents: 1990 })?
+        assert placed.total_cents == 1990
+        assert api.get(placed.id)? == placed
+    }
+}
+```
+
+To run it, install the Blood release named in [`BLOOD_VERSION`](BLOOD_VERSION):
+
+```bash
+git clone https://github.com/LfJohnVo/type-o
+cd type-o/skills/blood-backend-api/examples/orders-http-sqlite
+blood pkg fetch && blood check && blood lint && blood test
+```
+
+The last three commands print:
+
+```text
+ok: check
+ok: 0 lint findings
+ok listed=0 picked=4 executed=4 passed=4 failed=0 skipped=0 refused=0
+```
+
+With another Blood release, run `blood pkg update` first, because a lock file belongs to one release.
+
+## Skills
+
+| Skill | Use it to | Example packages |
+| :--- | :--- | :--- |
+| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | Build typed HTTP and SQL services with telemetry and in-process tests | [`orders-http-sqlite`](skills/blood-backend-api/examples/orders-http-sqlite/), [`observable-order-api`](skills/blood-backend-api/examples/observable-order-api/), [`json-cursor-router`](skills/blood-backend-api/examples/json-cursor-router/) |
+| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | Isolate side effects with `needs` and `provide`, limit package capabilities, and write deterministic tests | [`hexagonal-ledger`](skills/blood-effects-architecture/examples/hexagonal-ledger/), [`middleware-layer-stack`](skills/blood-effects-architecture/examples/middleware-layer-stack/) |
+| [`blood-migration`](skills/blood-migration/SKILL.md) | Upgrade a project between `v0.0.x` releases with signature diffs and `blood rewrite` | [`api-upgrade-fixture`](skills/blood-migration/examples/api-upgrade-fixture/), [`config-kv-rewrite`](skills/blood-migration/examples/config-kv-rewrite/) |
+| [`blood-verification`](skills/blood-verification/SKILL.md) | Check invariants with model checking, property tests, refinements, and contracts | [`lease-model-checked`](skills/blood-verification/examples/lease-model-checked/), [`bounded-queue-verified`](skills/blood-verification/examples/bounded-queue-verified/), [`lease-lock-protocol`](skills/blood-verification/examples/lease-lock-protocol/) |
+
+Blood's own repository ships a general [`blood` skill](https://github.com/anomalyco/blood/tree/dev/skills/blood) that teaches the language and its commands. `type-o` assumes that skill and doesn't repeat it, so install both:
+
+```bash
+npx skills add anomalyco/blood --skill blood
+```
+
+## Compatibility
 
 <!-- BLOOD_COMPAT_MATRIX:START -->
 | Skill | Status | Verified Blood | `.blood` Examples | `SKILL.md` Budget | `.sig` Anchors |
@@ -20,101 +100,89 @@ Spec-driven, CI-verified [Agent Skills](https://agentskills.io/) for the **Blood
 > **Pinned baseline:** `v0.0.26` · **Last matrix sync (UTC):** `2026-12-29T04:25:56Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)
 <!-- BLOOD_COMPAT_MATRIX:END -->
 
-> **Note:** Local baseline metadata is verified statically with `validate-skills.py`, `sig-diff.py --self-test`, and `tests/test_tooling.py`. Full `blood check` + `blood test` verification executes automatically on `ubuntu-24.04` runners in [ci.yml](.github/workflows/ci.yml) and [blood-drift-watch.yml](.github/workflows/blood-drift-watch.yml).
+## How the skills stay correct
 
-## Quick Install (1 Command)
+[CI](.github/workflows/ci.yml) runs on every pull request and every push to `main`:
 
-### Universal (`npx skills`)
+- It checks each symbol the skills name against the `std.sig` and `pkg.sig` files of the pinned Blood release.
+- It runs `blood check`, `blood lint`, and `blood test` on every example package.
+- It rejects a Blood snippet that isn't an excerpt of one of those packages.
+- It enforces size limits, so a skill leaves room in the agent's context.
 
-```bash
-# Install all 4 skills from https://github.com/LfJohnVo/type-o
-npx skills add LfJohnVo/type-o
+[Drift Watch](.github/workflows/blood-drift-watch.yml) looks for a new Blood release every day. When there is one:
 
-# Install a single skill
-npx skills add LfJohnVo/type-o --skill blood-effects-architecture
-```
+1. A job with read-only permissions installs both releases, compares their signature files with [`sig-diff.py`](scripts/sig-diff.py), updates each example's `package.lock`, and runs every example on the new release.
+2. If everything passes, a second job opens a pull request that moves the pin, the lock files, and the matrix above.
+3. If something fails, `main` stays on the last release that passed. The second job opens an issue and a draft pull request with the signature changes, the affected skills, and the compiler output.
 
-### Zero-Dependency POSIX Installer (Linux / macOS)
+Nothing is merged automatically.
+
+## Limitations
+
+- **One Blood release at a time.** The skills are verified only against the release in [`BLOOD_VERSION`](BLOOD_VERSION). On another release, some APIs may differ.
+- **Linux x86-64 only in CI.** The installers support Windows and macOS, but the examples aren't tested there.
+- **Not ready for production.** Blood's [cryptography and TLS are unaudited](https://github.com/anomalyco/blood/blob/dev/pkg/README.md), and `http` and `sql.pg` depend on them.
+- **No agent benchmark yet.** CI proves that the examples compile and pass. It doesn't measure how much better an agent performs with these skills.
+
+## Other ways to install
+
+### Linux and macOS
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/LfJohnVo/type-o/main/scripts/install.sh | bash -s -- --client all
 ```
 
-### Zero-Dependency PowerShell Installer (Windows)
+### Windows PowerShell
 
 ```powershell
-$tmp = Join-Path ([IO.Path]::GetTempPath()) ("type-o-install-" + [Guid]::NewGuid().ToString("N") + ".ps1"); try { irm https://raw.githubusercontent.com/LfJohnVo/type-o/main/scripts/install.ps1 -OutFile $tmp -ErrorAction Stop; & $tmp -Client all } finally { Remove-Item $tmp -Force -ErrorAction SilentlyContinue }
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/LfJohnVo/type-o/main/scripts/install.ps1))) -Client all
 ```
 
-### Supported Agent Clients & Destinations
+Both installers copy the skills into the current directory. Replace `all` with one client:
 
-| Client Flag | Destination Directory |
+| Client | Destination |
 | :--- | :--- |
-| `antigravity` | `.gemini/antigravity/skills/<skill-name>/` |
+| `antigravity` | `.agents/skills/<skill-name>/` |
 | `claude` | `.claude/skills/<skill-name>/` |
 | `opencode` | `.opencode/skills/<skill-name>/` |
 | `cursor` | `.cursor/skills/<skill-name>/` |
 | `codex` | `.agents/skills/<skill-name>/` |
 
-## Skill Catalog
+### Pin a version
 
-`type-o` intentionally **does not duplicate** basic Blood syntax covered by `anomalyco/blood`'s built-in `skills/blood/SKILL.md`. It targets the four high-leverage workflows where coding agents repeatedly stall:
+The commands above install the latest `main`. To install a fixed [release](https://github.com/LfJohnVo/type-o/releases), name its tag:
 
-| Skill | Focus | Key Anchors |
-| :--- | :--- | :--- |
-| [`blood-migration`](skills/blood-migration/SKILL.md) | Deterministic `v0.0.x` upgrades via `std.sig`/`pkg.sig` diffs & `blood rewrite --to` | `std.sys.Fs`, `std.sys.MemFs`, `std.sys.IoError`, `std.Malformed`, `std.Overflow`, `std.num.parse_u64`, `std.num.clamp` |
-| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | Hexagonal layering with `needs`/`provide`, `MemFs`, `Tasks.Deterministic` & `caps` audits | `std.sys.Fs`, `std.sys.MemFs`, `std.sys.Clock.Test`, `std.sys.Stdio.Capture`, `std.sys.Env.Test`, `std.tasks.Tasks.Deterministic` |
-| [`blood-verification`](skills/blood-verification/SKILL.md) | Finite-state model checking (`pkg/verify`), `std.Tape` shrinking, `where` & contracts | `verify`, `std.Tape`, `std.Option`, `std.Vec` |
-| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | Observable services with `pkg/http`, `pkg/sql`, `pkg/pg`, `pkg/otel` & `std.json` | `http`, `sql`, `pg`, `otel`, `std.json`, `std.json.Cursor`, `std.SecureMap`, `std.sys.Clock` |
+<!-- x-release-please-start-version -->
+```bash
+npx skills add LfJohnVo/type-o#v1.0.1
+curl -fsSL https://raw.githubusercontent.com/LfJohnVo/type-o/v1.0.1/scripts/install.sh |
+  bash -s -- --version v1.0.1
+```
+<!-- x-release-please-end -->
 
-## How Live Drift Detection Works
+In PowerShell, pass `-Version` with the same tag. Release archives also come with SHA-256 checksums and build provenance attestations.
 
-`.github/workflows/blood-drift-watch.yml` runs daily (`17 6 * * *` UTC) and on `workflow_dispatch`:
+## Contributing
 
-1. Queries the latest release tag of `anomalyco/blood` and compares it against [`BLOOD_VERSION`](BLOOD_VERSION).
-2. Exits early in `< 10s` when no new release exists.
-3. Downloads baseline and candidate toolchains, runs [`scripts/sig-diff.py`](scripts/sig-diff.py) across `share/skill/{std,pkg}.sig`, validates all `metadata.sig-anchors`, and runs `blood check` + `blood test` across all example packages.
-4. **Green path:** Updates `BLOOD_VERSION`, [`compatibility.json`](compatibility.json), [`badges/blood-compat.json`](badges/blood-compat.json), [`skills-manifest.json`](skills-manifest.json), and the matrix above, opening an automated PR (`chore/blood-compat-<tag>`).
-5. **Red path:** Keeps `main` pinned to the last 100% green `BLOOD_VERSION` and updates a single idempotent Issue + Draft PR labeled `blood-drift` / `breaking-change` containing the `.sig` diff, impacted skills, compiler logs, and a ready-to-use agent migration prompt.
+Bug reports, corrections, and new skill proposals are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first. To report a vulnerability, follow [SECURITY.md](SECURITY.md).
 
-## OpenSpec Governance
+Every change starts with a short specification. The rules live in [`openspec/project.md`](openspec/project.md) and [`openspec/specs/`](openspec/specs/), and past decisions in [`openspec/changes/`](openspec/changes/).
 
-All contracts live under [`openspec/project.md`](openspec/project.md):
-
-- [`openspec/project.md`](openspec/project.md) — identity, non-duplication boundary, token budgets, and Blood version policy.
-- [`openspec/specs/skill-authoring-standard/spec.md`](openspec/specs/skill-authoring-standard/spec.md) — normative RFC 2119 specifications for authoring, executable verification, drift tracking, distribution, and DevOps hardening.
-- [`openspec/changes/001-bootstrap-blood-skills/proposal.md`](openspec/changes/001-bootstrap-blood-skills/proposal.md) — proposal, design ADRs, and atomic task checklist.
-
-## Local Verification
-
-Run every Python governance, token, drift, manifest, and unit check with one command (`scripts/doctor.py` does not invoke the Blood compiler):
+Run the repository's checks before you open a pull request. The second command needs the Blood toolchain:
 
 ```bash
 python3 scripts/doctor.py
-```
-
-When the Blood toolchain is installed, run the executable example suite separately:
-
-```bash
 bash scripts/run-blood-examples.sh
 ```
 
-Or run individual checks directly:
+On Windows, use `python` instead of `python3`.
 
-```bash
-python3 scripts/validate-openspec.py
-python3 scripts/validate-skills.py --check-tokens --check-structure
-python3 scripts/sig-diff.py --self-test
-python3 scripts/update-compat-matrix.py --check
-python3 -m unittest discover -s tests -v
-```
+## Author
 
-*(On Windows, invoke `python` instead of `python3`.)*
+Created and maintained by [John Vo](https://github.com/LfJohnVo) ([website](https://lfjohnvo.vercel.app)).
 
-## Contributing & Security
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for the Spec-First contribution flow and [SECURITY.md](SECURITY.md) for supply-chain controls and vulnerability reporting.
+This is a community project. It isn't affiliated with the Blood team.
 
 ## License
 
-MIT — Copyright (c) 2026 John Vo (`LfJohnVo`). See [LICENSE](LICENSE).
+[MIT](LICENSE)

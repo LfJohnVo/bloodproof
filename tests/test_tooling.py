@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -16,6 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = ROOT / "scripts"
+README = (ROOT / "README.md").read_text(encoding="utf-8")
 
 
 def load_module(name: str, path: Path):
@@ -625,6 +627,17 @@ class ShellScriptTests(unittest.TestCase):
         self.assertEqual((rc, changed), (0, ["-const http.ANY_ADDR: u32 = 0", "+const http.ANY_ADDR: u64 = 0"]))
         (root / "next" / "std.sig").unlink()
         self.assertEqual(self.run_script(root, script, "prev", "next")[0], 1)
+
+
+class ReleaseTests(unittest.TestCase):
+    def test_documented_version_matches_the_last_release(self) -> None:
+        released = json.loads((ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))["."]
+        pinned = README.split("<!-- x-release-please-start-version -->")[1].split("<!-- x-release-please-end -->")[0]
+        # Release Please updates only the first version in a line, so a line can't hold two.
+        versions = {tuple(re.findall(r"\d+\.\d+\.\d+", line)) for line in pinned.splitlines()}
+        self.assertEqual(versions, {(), (released,)})
+        citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
+        self.assertIn(f"\nversion: {released} # x-release-please-version\n", citation)
 
 
 class DriftIntegrationTests(unittest.TestCase):
