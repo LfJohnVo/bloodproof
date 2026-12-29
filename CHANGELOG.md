@@ -3,6 +3,15 @@
 All notable changes to `LfJohnVo/type-o` are documented in this file.
 Releases follow [Conventional Commits](https://www.conventionalcommits.org/) and are managed automatically by Release Please.
 
+## [1.1.1](https://github.com/LfJohnVo/type-o/compare/v1.1.0...v1.1.1) (2026-12-29)
+
+
+### Documentation
+
+* **benchmark:** publish a 20-task comparison with Blood's own skill ([7ec4590](https://github.com/LfJohnVo/type-o/commit/7ec45907460ed387b94048f066f427ae9beb5494))
+* **benchmark:** publish a 20-task comparison with Blood's own skill ([6ef3e36](https://github.com/LfJohnVo/type-o/commit/6ef3e36ebc795666ca44fb5313d905de814a82cc))
+* **openspec:** record what the v1.1.0 launch finished ([fcef214](https://github.com/LfJohnVo/type-o/commit/fcef2147d3ce4a1c3f7f20af161ab63fa46eb014))
+
 ## [1.1.0](https://github.com/LfJohnVo/type-o/compare/v1.0.1...v1.1.0) (2026-12-29)
 
 
