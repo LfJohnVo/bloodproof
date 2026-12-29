@@ -1,0 +1,10 @@
+namespace recent
+
+test "the key used longest ago goes first" {
+    let c = Cache.new(2)
+    assert c.put("a", 1) is .None
+    assert c.put("b", 2) is .None
+    assert c.get("a") == .Some(1)
+    assert c.put("c", 3) == .Some("b")
+    assert c.keys() == ["c", "a"]
+}

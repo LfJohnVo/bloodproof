@@ -1,0 +1,43 @@
+namespace srcscan
+
+fn hidden_project() needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all("/p/src/deep/er")?
+    std.sys.Fs.make_dir_all("/p/build")?
+    let files: Vec<str> = ["main.blood", "notes.txt", "src/a.blood", "src/b.txt", "src/deep/c.blood", "src/deep/er/d.blood", "build/out.blood"]
+    for f in files { std.sys.Fs.write("/p/$f", [])? }
+}
+
+fn hidden_rels(found: Vec<Found>) -> Vec<str> { found.map({ f => f.rel.clone() }) }
+
+test "hidden: depth 0 is the whole tree" {
+    provide { std.sys.MemFs } {
+        hidden_project()?
+        let got = scan(Query { root: "/p", suffix: ".blood" })
+        assert hidden_rels(got) == ["build/out.blood", "main.blood", "src/a.blood", "src/deep/c.blood", "src/deep/er/d.blood"]
+        assert got[4] == Found { rel: "src/deep/er/d.blood", name: "d.blood", depth: 4 }
+    }
+}
+
+test "hidden: a depth stops the walk at that level" {
+    provide { std.sys.MemFs } {
+        hidden_project()?
+        assert hidden_rels(scan(Query { root: "/p", suffix: ".blood", depth: 2 })) == ["build/out.blood", "main.blood", "src/a.blood"]
+        assert hidden_rels(scan(Query { root: "/p", depth: 1 })) == ["main.blood", "notes.txt"]
+    }
+}
+
+test "hidden: skipped patterns are left out" {
+    provide { std.sys.MemFs } {
+        hidden_project()?
+        assert hidden_rels(scan(Query { root: "/p", suffix: ".blood", skip: ["build/", "d.blood"] })) == ["main.blood", "src/a.blood", "src/deep/c.blood"]
+    }
+}
+
+test "hidden: the outline keeps its indentation" {
+    provide { std.sys.MemFs } {
+        hidden_project()?
+        let got = outline(Query { root: "/p", suffix: ".blood", skip: ["build/"] })
+        assert got == "main.blood\nsrc/\n  a.blood\n  deep/\n    c.blood\n    er/\n      d.blood\n"
+        assert outline(Query { root: "/p", suffix: ".txt", depth: 2, skip: ["build/"] }) == "notes.txt\nsrc/\n  b.txt\n  deep/\n"
+    }
+}

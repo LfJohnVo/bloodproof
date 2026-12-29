@@ -1,0 +1,93 @@
+namespace wire
+
+fn hidden_msg(id: u64, topic: str, move labels: Vec<str>, urgent: bool) -> Message {
+    Message { id, topic: topic.clone(), labels: move labels, urgent }
+}
+
+fn hidden_refused(bytes: [u8]) -> bool {
+    try { let _ = decode(bytes)?; false } catch { BadFrame {} => true }
+}
+
+fn hidden_samples() -> Vec<Message> {
+    let long = ""
+    for _ in 0..40 { long.push("sensor/") }
+    [
+        hidden_msg(0, "", [], false),
+        hidden_msg(300, "hi", ["a"], true),
+        hidden_msg(127, "x", ["", "b", "b"], false),
+        hidden_msg(128, "caf\u{e9}", [], true),
+        hidden_msg(std.u64.MAX, long, ["one", "two", "three"], true),
+    ]
+}
+
+test "hidden: golden frames" {
+    assert encode(hidden_msg(300, "hi", ["a"], true)) == [0x42, 0x0d, 1, 2, 0xac, 2, 2, 2, 0x68, 0x69, 3, 1, 0x61, 4, 0]
+    assert encode(hidden_msg(0, "", [], false)) == [0x42, 5, 1, 1, 0, 2, 0]
+    assert encode(hidden_msg(std.u64.MAX, "t", [], false)) == [0x42, 15, 1, 10, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1, 2, 1, 0x74]
+    assert decode([0x42, 0x0d, 1, 2, 0xac, 2, 2, 2, 0x68, 0x69, 3, 1, 0x61, 4, 0])? == hidden_msg(300, "hi", ["a"], true)
+}
+
+test "hidden: every message comes back" {
+    for m in hidden_samples() { assert decode(encode(m))? == m }
+}
+
+test "hidden: a frame cut short or too long is refused" {
+    for m in hidden_samples() {
+        let bytes = encode(m)
+        for n in 0..bytes.len() { assert hidden_refused(bytes[0..n]) }
+        bytes.push(0)
+        assert hidden_refused(bytes)
+    }
+}
+
+test "hidden: one frame per message" {
+    // The size and then the id written longer than needed, and an id above u64.
+    assert hidden_refused([0x42, 0x85, 0, 1, 1, 0, 2, 0])
+    assert hidden_refused([0x42, 6, 1, 2, 0x80, 0, 2, 0])
+    assert hidden_refused([0x42, 6, 1, 0x81, 0, 0, 2, 0])
+    assert hidden_refused([0x42, 14, 1, 10, 255, 255, 255, 255, 255, 255, 255, 255, 255, 2, 2, 0])
+    assert hidden_refused([0x42, 15, 1, 11, 255, 255, 255, 255, 255, 255, 255, 255, 255, 129, 0, 2, 0])
+    // An id with a byte too many, and one with no content.
+    assert hidden_refused([0x42, 6, 1, 2, 5, 0, 2, 0])
+    assert hidden_refused([0x42, 4, 1, 0, 2, 0])
+}
+
+test "hidden: fields missing, repeated, unknown or out of order" {
+    assert hidden_refused([])
+    assert hidden_refused([0x43, 5, 1, 1, 0, 2, 0])
+    assert hidden_refused([0x42, 0])
+    assert hidden_refused([0x42, 3, 1, 1, 0])
+    assert hidden_refused([0x42, 2, 2, 0])
+    assert hidden_refused([0x42, 5, 2, 0, 1, 1, 0])
+    assert hidden_refused([0x42, 7, 1, 1, 0, 2, 0, 2, 0])
+    assert hidden_refused([0x42, 8, 1, 1, 0, 1, 1, 0, 2, 0])
+    assert hidden_refused([0x42, 9, 1, 1, 0, 2, 0, 4, 0, 3, 0])
+    assert hidden_refused([0x42, 9, 1, 1, 0, 2, 0, 4, 0, 4, 0])
+    assert hidden_refused([0x42, 8, 1, 1, 0, 2, 0, 4, 1, 1])
+    assert hidden_refused([0x42, 7, 1, 1, 0, 2, 0, 5, 0])
+    assert hidden_refused([0x42, 6, 1, 1, 0, 2, 1, 0xff])
+    assert hidden_refused([0x42, 8, 1, 1, 0, 2, 0, 3, 1, 0xc3])
+}
+
+test "hidden: huge sizes are refused" {
+    assert hidden_refused([0x42, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1])
+    assert hidden_refused([0x42, 14, 1, 1, 0, 2, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1])
+    assert hidden_refused([0x42, 12, 1, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1, 0])
+}
+
+test "hidden: changed bytes are refused or are another message" {
+    for m in hidden_samples() {
+        let bytes = encode(m)
+        for i in 0..bytes.len() {
+            for flip in [1u8, 2, 4, 0x80, 0xff] {
+                let other = bytes.clone()
+                other[i] = other[i] ^ flip
+                try {
+                    let got = decode(other)?
+                    assert encode(got) == other
+                    assert got != m
+                } catch { BadFrame {} => {} }
+            }
+        }
+    }
+}

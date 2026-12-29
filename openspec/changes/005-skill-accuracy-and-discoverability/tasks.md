@@ -68,5 +68,5 @@ Owner: John Vo. Due: 2027-01-05.
 
 Owner: John Vo. Due: 2027-02-04.
 
-- [ ] `T21` Measure whether the skills help. Give the same agent at least five tasks per skill, once with Blood's own skill and once with `type-o` added, and score them with `blood check` and hidden tests. Done when the results are published, whatever they say. Five wins out of five gives p ≈ 0.03 on a one-sided sign test; with one loss, it takes eight tasks.
+- [x] `T21` Measure whether the skills help. Give the same agent at least five tasks per skill, once with Blood's own skill and once with `type-o` added, and score them with `blood check` and hidden tests. Done when the results are published, whatever they say. Five wins out of five gives p ≈ 0.03 on a one-sided sign test; with one loss, it takes eight tasks. Published on 2026-12-29 in [`benchmarks/2026-12-29-v1.1.0`](../../../benchmarks/2026-12-29-v1.1.0/README.md): 20 of 20 in both setups, so it found no difference.
 - [ ] `T22` Review the month: days the pin lagged behind Blood, installs, clones, and issues from people outside the project. Done when each elephant in the premortem has a decision.

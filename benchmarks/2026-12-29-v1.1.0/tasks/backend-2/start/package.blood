@@ -1,0 +1,12 @@
+Package {
+    name: "purse"
+    version: "0.1.0"
+    entry: "purse.main"
+    toolchain: "0.0.26"
+    caps: [.Clock, .Fs, .Stdio]
+    deps: [
+        Dep { name: "sql", source: .Blood, caps: [.Clock] }
+        Dep { name: "sql.sqlite", source: .Blood, caps: [.Clock, .Fs, .Stdio] }
+    ]
+    grants: [Grant { via: ["sql.sqlite", "bsqlite"], caps: [.Clock, .Fs, .Stdio] }]
+}

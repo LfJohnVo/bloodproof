@@ -1,0 +1,49 @@
+namespace orders
+
+const DAY: u64 = 86_400_000_000_000
+
+/// The result the kitchen gave: a ticket, or none when the dish is sold out.
+struct Done { ticket: Option<Ticket>, at: u64 }
+
+/// What is known about a key. `done` is missing while the kitchen works on it.
+struct Known { order: Order, done: Option<Done> }
+
+struct Keys { all: Map<str, Known> }
+
+/// The reply when the key is known. Otherwise the key is marked as taken by this order.
+fn Keys.claim(mut k: Keys, key: str, order: Order, now: u64) -> Option<Reply> {
+    if k.all.lookup(key) is .Some(known) {
+        if known.done is .Some(done) {
+            if now - done.at < DAY {
+                if known.order != order { return .Some(.KeyInUse) }
+                return .Some(if done.ticket is .Some(ticket) { .Placed { ticket, again: true } } else { .SoldOut { again: true } })
+            }
+        } else {
+            return .Some(if known.order == order { .Running } else { .KeyInUse })
+        }
+    }
+    k.all.insert(key.clone(), Known { order: order.clone(), done: .None })
+    .None
+}
+
+pub layer Desk.Once: Desk needs { Kitchen, std.sys.Clock } {
+    let state: std.sync.Shared<std.sync.Mutex<Keys>> = std.sync.Shared.new_mutex<Keys>(Keys { all: Map.new<str, Known>() })
+
+    fn request(key: str, order: Order) -> Reply {
+        let now = std.sys.Clock.now()
+        if std.sync.Shared.with_mutex(state, { mut s => s.claim(key, order, now) }) is .Some(reply) { return reply }
+        // The lock is free while the kitchen works, so that other keys do not wait.
+        let ticket: Option<Ticket> = try { .Some(Kitchen.place(order)?) } catch {
+            SoldOut {} => .None
+            NoAnswer {} => {
+                std.sync.Shared.with_mutex(state, { mut s => let _ = s.all.remove(key) })
+                return .NoAnswer
+            }
+        }
+        let at = std.sys.Clock.now()
+        std.sync.Shared.with_mutex(state, { mut s =>
+            s.all.insert(key.clone(), Known { order: order.clone(), done: .Some(Done { ticket: ticket.clone(), at }) })
+        })
+        if ticket is .Some(t) { .Placed { ticket: t, again: false } } else { .SoldOut { again: false } }
+    }
+}

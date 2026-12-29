@@ -1,0 +1,26 @@
+namespace tenancy
+
+fn hidden_active(conns: u64, ms: u64, zone: u64) -> Tenant {
+    .Active { MAX_CONN: conns, TIMEOUT_MS: ms, ZONE: zone }
+}
+
+test "hidden: every combination of limits keeps its plan" {
+    assert plan_for(hidden_active(0, 0, 0)) == .Shared
+    assert plan_for(hidden_active(0, 250, 0)) == .Tuned { timeout_ms: 250 }
+    assert plan_for(hidden_active(8, 0, 3)) == .Dedicated { conns: 8, timeout_ms: DEFAULT_TIMEOUT_MS }
+    assert plan_for(hidden_active(8, 250, 3)) == .Dedicated { conns: 8, timeout_ms: 250 }
+    assert plan_for(.Trial) == .Dedicated { conns: TRIAL_CONNS, timeout_ms: DEFAULT_TIMEOUT_MS }
+    assert plan_for(.Suspended { reason: "" }) == .Refused
+}
+
+test "hidden: a tenant that named a zone stays pinned to it" {
+    assert pinned_zone(hidden_active(0, 0, 12)) == .Some(12)
+    assert pinned_zone(hidden_active(8, 250, 0)) is .None
+    assert pinned_zone(.Trial) is .None
+}
+
+test "hidden: tenants with their own connections are listed as reserved" {
+    assert label(hidden_active(8, 0, 0)) == "reserved"
+    assert label(hidden_active(0, 250, 3)) == "pooled"
+    assert label(.Trial) == "reserved"
+}

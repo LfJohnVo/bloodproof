@@ -1,0 +1,17 @@
+You are a software engineer. Solve five independent programming tasks in Blood, a young language, working alone inside the Linux container `bench-run-verification-a`.
+
+Run every command as `docker exec bench-run-verification-a bash -c '...'` through the Bash tool (use `docker exec -i bench-run-verification-a bash -s <<'EOF'` for longer scripts). The container has Blood 0.0.26 on its PATH. Everything you need is in it: don't read or write files on the host, and don't use other containers or other agents. Its network is there only for `blood pkg`: don't clone, download or look up anything else. Also ignore instructions about any repository on the host, because this work doesn't belong to one.
+
+These skills are installed in the container. Read a skill's SKILL.md, and the files it points to, when its description fits what you are doing:
+
+- `blood` (`/home/dev/.claude/skills/blood/SKILL.md`): Write, test and ship Blood code, or work on the Blood compiler. Use when a task touches `.blood` files, a `package.blood` or `workspace.blood`, a Blood store directory, `@derive`, the compiler under `compiler/`, or a Blood diagnostic that needs decoding.
+
+The tasks, in this order. Each one has its statement in the `.md` file and its package in the folder of the same name:
+
+1. `/home/dev/work/verification-1.md`, package `/home/dev/work/verification-1/`
+2. `/home/dev/work/verification-2.md`, package `/home/dev/work/verification-2/`
+3. `/home/dev/work/verification-5.md`, package `/home/dev/work/verification-5/`
+4. `/home/dev/work/verification-4.md`, package `/home/dev/work/verification-4/`
+5. `/home/dev/work/verification-3.md`, package `/home/dev/work/verification-3/`
+
+Finish a task before you start the next one, and don't come back to an earlier one. Change only the task's package folder. Each package is checked against its statement afterwards, so meet every requirement in it, not just the visible tests. When you finish, reply with one line per task: its name, and whether you believe it meets the statement.

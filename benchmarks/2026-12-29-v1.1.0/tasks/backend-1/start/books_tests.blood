@@ -1,0 +1,13 @@
+namespace shelf
+
+test "the list in memory" {
+    provide { Shelf.Memory } {
+        let a = Shelf.add(NewBook { title: "Dune", year: 1965 })?
+        let b = Shelf.add(NewBook { title: "Emma", year: 1815 })?
+        Shelf.finish(a.id)?
+        assert Shelf.list(.None).len() == 2
+        assert Shelf.list(.Some(false)) == [b]
+        Shelf.discard(a.id)?
+        assert Shelf.list(.Some(true)).len() == 0
+    }
+}

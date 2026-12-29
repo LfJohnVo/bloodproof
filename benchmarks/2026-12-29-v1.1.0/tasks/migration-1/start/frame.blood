@@ -1,0 +1,71 @@
+namespace telemetry
+
+@derive(Eq, Show)
+pub struct Reading {
+    pub sensor: u16,
+    pub at_ms: u64,
+    pub value: i32,
+    pub label: str,
+}
+
+/// Bytes of a frame before its body: magic, format version, sequence number, body length.
+pub const HEADER_LEN: u64 = 14
+
+/// Encodes one frame. The body length is only known once every reading is written, so the header
+/// reserves its slot and it is filled in at the end. The checksum covers everything before it.
+pub fn encode_frame(seq: u32, readings: [Reading]) -> Vec<u8> {
+    let w = std.bytes.Writer.with_capacity(HEADER_LEN + readings.len() * 32)
+    w.push_bytes(std.bytes.of_str("TLM1").view_of())
+    w.push_u16_be(2)
+    w.push_u32_be(seq)
+    let len_at = w.len()
+    w.push_u32_be(0)
+    w.push_u16_le(readings.len().to_u16())
+    for r in readings {
+        push_reading(mut w, r)
+    }
+    w.put_u32_be(len_at, (w.len() - HEADER_LEN).to_u32())
+    pad_to(mut w, 4)
+    let sum = checksum(w.view_of())
+    w.push_u32_le(sum)
+    w.into_vec()
+}
+
+fn push_reading(mut w: std.bytes.Writer, r: Reading) {
+    w.push_u16_le(r.sensor)
+    w.push_u64_le(r.at_ms)
+    w.push_u32_le(r.value.cast_unsigned())
+    w.push_u8(r.label.len().to_u8())
+    w.push_bytes(std.bytes.of_str(r.label).view_of())
+}
+
+/// Grows `w` with `0xff` until its length is a multiple of `align`.
+fn pad_to(mut w: std.bytes.Writer, align: u64) {
+    let over = w.len() % align
+    if over != 0 {
+        w.resize(w.len() + align - over, 0xff)
+    }
+}
+
+pub fn checksum(bytes: [u8]) -> u32 {
+    let sum: u32 = 17
+    for b in bytes {
+        sum = sum.wrapping_mul(31).wrapping_add(b.to_u32())
+    }
+    sum
+}
+
+/// Renders bytes as lines of up to 16 bytes: a 4-digit offset, `:` and the bytes in hex.
+pub fn dump_hex(bytes: [u8]) -> str {
+    let w = std.bytes.Writer.new()
+    for i in 0..bytes.len() {
+        if i % 16 == 0 {
+            if !w.is_empty() { w.push_u8(10) }
+            w.push_hex(i, 4, .Lower)
+            w.push_u8(58)
+        }
+        w.push_u8(32)
+        w.push_hex(bytes[i].to_u64(), 2, .Lower)
+    }
+    w.into_vec().to_str() ?? ""
+}

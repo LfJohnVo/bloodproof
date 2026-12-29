@@ -1,0 +1,8 @@
+namespace chime
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { audio.Error, std.sys.IoError } {
+    let doorbell = [Note { hz: 800, ms: 200 }, Note { hz: 0, ms: 50 }, Note { hz: 400, ms: 300 }]
+    for path in save_set(".", "doorbell", doorbell)? {
+        std.sys.Stdio.write_out("wrote $path\n")?
+    }
+}

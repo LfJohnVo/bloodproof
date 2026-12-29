@@ -1,0 +1,51 @@
+namespace lease
+
+@derive(Copy)
+struct Lease { client: u64, until: u64 }
+
+pub struct Server {
+    term: u64,
+    /// The highest token granted so far. The lease in `held` has this token.
+    granted: u64,
+    held: Option<Lease>,
+    /// The highest token a write was accepted with.
+    written: u64,
+}
+
+pub fn Server.new(term: u64) -> Server {
+    Server { term, granted: 0, held: .None, written: 0 }
+}
+
+pub fn Server.handle(mut s: Server, r: Request) -> Reply {
+    match r {
+        .Acquire { client, now } => {
+            if s.held is .Some(l) && now < l.until {
+                return if l.client == client { .Granted { token: s.granted, until: l.until } } else { .Busy { until: l.until } }
+            }
+            s.granted += 1
+            let until = now + s.term
+            s.held = .Some(Lease { client, until })
+            .Granted { token: s.granted, until }
+        }
+        .Renew { token, now } => {
+            if s.held is .Some(l) && token == s.granted {
+                let until = now + s.term
+                s.held = .Some(Lease { client: l.client, until })
+                return .Renewed { until }
+            }
+            .Rejected
+        }
+        .Release { token } => {
+            if s.held is .Some(_) && token == s.granted {
+                s.held = .None
+                return .Released
+            }
+            .Rejected
+        }
+        .Write { token } => {
+            if token == 0 || token < s.written { return .Rejected }
+            s.written = token
+            .Accepted
+        }
+    }
+}

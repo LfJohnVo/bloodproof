@@ -1,0 +1,15 @@
+namespace rates
+
+/// The bank has no rate for this currency.
+pub struct Unknown {}
+
+/// The bank is not working. A later call may succeed.
+pub struct Down {}
+
+/// The bank gets too many calls, and asks to wait this long before the next one.
+pub struct Busy { pub wait_ms: u64 }
+
+pub shareable service Bank {
+    /// Asks the bank for a rate. It can take any time to answer.
+    fn rate(currency: str) -> u64 fails { Unknown, Down, Busy }
+}

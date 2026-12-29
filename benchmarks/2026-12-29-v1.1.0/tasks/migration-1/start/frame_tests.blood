@@ -1,0 +1,12 @@
+namespace telemetry
+
+test "an empty frame is a header, a count, padding and a checksum" {
+    let bytes = encode_frame(1, [])
+    assert bytes.len() == 20
+    assert bytes[13] == 2
+}
+
+test "short dumps fit on one line" {
+    let bytes: Vec<u8> = [1, 171]
+    assert dump_hex(bytes) == "0000: 01 ab"
+}

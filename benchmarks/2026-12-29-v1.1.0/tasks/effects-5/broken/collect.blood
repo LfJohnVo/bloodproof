@@ -1,0 +1,23 @@
+namespace quotes
+
+fn ask(shop: str, patience: std.time.Duration) -> Answer needs { Shop, std.tasks.Tasks } {
+    let answer: Answer = .TooSlow
+    try { answer = .Price { cents: with_timeout(patience) { Shop.price(shop)? } } } catch {
+        std.tasks.Timeout { .. } => {}
+        Closed {} => { answer = .Closed }
+    }
+    answer
+}
+
+pub fn collect(shops: [str], at_once: u64, patience: std.time.Duration) -> Vec<Answer> needs { Shop, std.tasks.Tasks } {
+    let answers: Vec<Answer> = []
+    let from = 0u64
+    loop {
+        if from >= shops.len() { break }
+        let left = shops.len() - from
+        let n = if left < at_once { left } else { at_once }
+        for a in std.tasks.for_n_bounded(n, n, { i => ask(shops[from + i], patience) }) { answers.push(a.clone()) }
+        from += n
+    }
+    answers
+}

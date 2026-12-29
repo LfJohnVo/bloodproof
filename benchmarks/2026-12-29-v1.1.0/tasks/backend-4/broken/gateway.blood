@@ -1,0 +1,62 @@
+namespace rates
+
+const DEFAULT_MS: u64 = 2_000
+const MAX_MS: u64 = 10_000
+const CALLS: u64 = 4
+
+@derive(Eq, std.Json)
+struct Rate { currency: str, rate: u64 }
+
+/// What one call to the bank came to.
+enum Outcome { Found(u64), Unknown, Again { wait_ms: Option<u64> }, OutOfTime }
+
+/// One call that lasts `most` ns at most.
+fn call_bank(currency: str, most: u64) -> Outcome needs { Bank, std.tasks.Tasks } {
+    try {
+        .Found(with_timeout(std.time.nanos(most)) { Bank.rate(currency)? })
+    } catch {
+        Unknown {} => .Unknown
+        Down {} => .Again { wait_ms: .None }
+        Busy { wait_ms } => .Again { wait_ms: .Some(wait_ms) }
+        std.tasks.Timeout {} => .OutOfTime
+    }
+}
+
+fn answer(currency: str, budget_ms: u64) -> http.Response needs { Bank, std.sys.Clock, std.tasks.Tasks } {
+    let end = std.sys.Clock.now() + budget_ms * 1_000_000
+    let pause = 100u64
+    for n in 0..CALLS {
+        let now = std.sys.Clock.now()
+        if now >= end { return http.Response.status(504) }
+        match call_bank(currency, budget_ms * 1_000_000) {
+            .Found(rate) => return http.Response.json(200, Rate { currency: currency.clone(), rate })
+            .Unknown => return http.Response.status(404)
+            .OutOfTime => return http.Response.status(504)
+            .Again { wait_ms } => {
+                if n + 1 == CALLS { return http.Response.status(503) }
+                let wait = wait_ms ?? pause
+                pause *= 2
+                let at = std.sys.Clock.now()
+                if at + wait * 1_000_000 >= end { return http.Response.status(504) }
+                std.sys.Clock.sleep(std.time.millis(wait.to_i64()))
+            }
+        }
+    }
+    http.Response.status(503)
+}
+
+/// The time the client gives, or nothing when the header makes no sense.
+fn budget(req: http.Request) -> Option<u64> {
+    let raw = req.header("X-Timeout-Ms") ?? return .Some(DEFAULT_MS)
+    let ms = std.text.parse_u64(raw) ?? return .None
+    if ms == 0 || ms > MAX_MS { .None } else { .Some(ms) }
+}
+
+pub layer Gateway.App: http.App needs { Bank, std.sys.Clock, std.tasks.Tasks } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } { b.add(.Get, "/rates/{currency}", 1)? }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(r) { return r }
+        if budget(req) is .Some(ms) { answer(req.param(0) ?? "", ms) } else { http.Response.status(400) }
+    }
+}

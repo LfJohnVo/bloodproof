@@ -1,0 +1,19 @@
+namespace tidy
+
+pub fn main() fails { std.sys.IoError } {
+    provide { std.sys.Host } {
+        try {
+            let s = settings()?
+            try { report(prune(s)?)? } catch {
+                std.sys.IoError { .. } => std.sys.Stdio.eprintln("cannot read ${s.dir}")
+            }
+        } catch {
+            BadSetting { name } => {
+                if name == "TIDY_DIR" { std.sys.Stdio.eprintln("TIDY_DIR is not set") } else {
+                    let raw = std.sys.Env.var("TIDY_KEEP_DAYS") ?? ""
+                    std.sys.Stdio.eprintln("TIDY_KEEP_DAYS is not a number of days: $raw")
+                }
+            }
+        }
+    }
+}

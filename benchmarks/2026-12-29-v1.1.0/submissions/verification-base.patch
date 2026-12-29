@@ -1,0 +1,802 @@
+diff --git b/verification-1/money.blood b/verification-1/money.blood
+new file mode 100644
+index 0000000..bd7c368
+--- /dev/null
++++ b/verification-1/money.blood
+@@ -0,0 +1,51 @@
++namespace till
++
++/// A discount, 0 to 100.
++pub type Percent = u64 where self <= 100
++
++/// Between 1 and 12 payments.
++pub type Parts = u64 where self >= 1 && self <= 12
++
++/// Reads `15%` or `15`, with spaces around it.
++pub fn parse_percent(text: str) -> Option<Percent> {
++    let start: u64 = 0
++    let end = text.len()
++    while start < end && text.byte(start) == ' ' { start += 1 }
++    while end > start && text.byte(end - 1) == ' ' { end -= 1 }
++    if end > start && text.byte(end - 1) == '%' { end -= 1 }
++    if start == end { return .None }
++    let n: u64 = 0
++    for i in start..end {
++        let c = text.byte(i)
++        if c < '0' || c > '9' { return .None }
++        n = n * 10 + (c - '0').to_u64()
++        // Stopping here also keeps a long run of digits from overflowing.
++        if n > 100 { return .None }
++    }
++    Percent.check(n)
++}
++
++/// `cents` less `off` percent, rounded down to a whole cent.
++pub fn discounted(cents: u64, off: Percent) -> u64 {
++    // Split at 100 so no intermediate exceeds `cents`.
++    let keep = 100 - off
++    cents / 100 * keep + cents % 100 * keep / 100
++}
++
++/// `total` in `parts` payments that differ by one cent at most, larger first.
++pub fn split(total: u64, parts: Parts) -> Vec<u64> {
++    let base = total / parts
++    let extra = total % parts
++    let out: Vec<u64> = Vec.with_capacity(parts)
++    for i in 0..parts {
++        out.push(if i < extra { base + 1 } else { base })
++    }
++    out
++}
++
++/// What to give back. `paid` must cover `due`.
++pub fn change(due: u64, paid: u64) -> u64
++    requires paid >= due
++{
++    paid - due
++}
+diff --git b/verification-1/money_tests.blood b/verification-1/money_tests.blood
+new file mode 100644
+index 0000000..5670d75
+--- /dev/null
++++ b/verification-1/money_tests.blood
+@@ -0,0 +1,28 @@
++namespace till
++
++test "reading a percent" {
++    assert (parse_percent("15%") ?? 0) == 15
++    assert (parse_percent("  100 ") ?? 0) == 100
++    assert parse_percent("0").is_some()
++    for bad in ["", " ", "%", "101", "15 %", "15%%", "-1", "+1", "1_0", "1.5", "\t15", "99999999999999999999999999"] {
++        assert parse_percent(bad).is_none()
++    }
++}
++
++test "range types refuse" {
++    assert Percent.check(101).is_none()
++    assert Parts.check(0).is_none()
++    assert Parts.check(13).is_none()
++    assert Parts.check(12).is_some()
++}
++
++test "money arithmetic" {
++    assert discounted(std.u64.MAX, 0) == std.u64.MAX
++    assert discounted(std.u64.MAX, 100) == 0
++    assert discounted(199, 15) == 169
++    let p = split(14, 12)
++    assert p.len() == 12
++    assert p[0] == 2 && p[1] == 2 && p[2] == 1 && p[11] == 1
++    assert split(std.u64.MAX, 1)[0] == std.u64.MAX
++    assert change(5, 7) == 2
++}
+diff --git b/verification-2/laws.blood b/verification-2/laws.blood
+new file mode 100644
+index 0000000..dce246b
+--- /dev/null
++++ b/verification-2/laws.blood
+@@ -0,0 +1,265 @@
++namespace rle
++
++/// Whether `encode` and `decode` follow the run-length format.
++///
++/// The fixed cases walk every byte value and every boundary, so the verdict on a
++/// known kind of fault does not depend on `seed`. The seed adds mixed inputs.
++pub fn codec_ok(encode: |[u8]| -> Vec<u8>, decode: |[u8]| -> Option<Vec<u8>>, seed: u64) -> bool {
++    short_inputs_ok(encode, decode) && long_runs_ok(encode, decode) && shapes_ok(encode, decode)
++        && random_inputs_ok(encode, decode, seed) && single_pairs_ok(decode)
++        && loose_pairs_ok(decode, seed) && refusals_ok(decode, seed)
++}
++
++/// The encoding the format prescribes.
++priv fn canonical(data: [u8]) -> Vec<u8> {
++    let out: Vec<u8> = []
++    let i: u64 = 0
++    while i < data.len() {
++        let n: u64 = 1
++        while n < 255 && i + n < data.len() && data[i + n] == data[i] { n += 1 }
++        out.push(n.to_u8())
++        out.push(data[i])
++        i += n
++    }
++    out
++}
++
++/// What a list of pairs with non-zero counts stands for.
++priv fn expanded(pairs: [u8]) -> Vec<u8> {
++    let out: Vec<u8> = []
++    for p in 0..pairs.len() / 2 {
++        for _ in 0..pairs[2 * p].to_u64() { out.push(pairs[2 * p + 1]) }
++    }
++    out
++}
++
++priv fn same(a: [u8], b: [u8]) -> bool {
++    if a.len() != b.len() { return false }
++    for i in 0..a.len() {
++        if a[i] != b[i] { return false }
++    }
++    true
++}
++
++priv fn input_ok(encode: |[u8]| -> Vec<u8>, decode: |[u8]| -> Option<Vec<u8>>, data: [u8]) -> bool {
++    let want = canonical(data)
++    let got = encode(data)
++    if !same(got.view_of(), want.view_of()) { return false }
++    let .Some(back) = decode(want.view_of()) else { return false }
++    same(back.view_of(), data)
++}
++
++priv fn decodes(decode: |[u8]| -> Option<Vec<u8>>, pairs: [u8]) -> bool {
++    let want = expanded(pairs)
++    let .Some(got) = decode(pairs) else { return false }
++    same(got.view_of(), want.view_of())
++}
++
++priv fn refuses(decode: |[u8]| -> Option<Vec<u8>>, bytes: [u8]) -> bool {
++    decode(bytes).is_none()
++}
++
++priv fn add_run(mut data: Vec<u8>, byte: u64, n: u64) {
++    for _ in 0..n { data.push(byte.to_u8()) }
++}
++
++/// The empty input, every single byte and every ordered pair of bytes.
++priv fn short_inputs_ok(encode: |[u8]| -> Vec<u8>, decode: |[u8]| -> Option<Vec<u8>>) -> bool {
++    let data: Vec<u8> = []
++    if !input_ok(encode, decode, data.view_of()) { return false }
++    for a in 0..256u64 {
++        data.clear()
++        data.push(a.to_u8())
++        if !input_ok(encode, decode, data.view_of()) { return false }
++        data.push(0)
++        for b in 0..256u64 {
++            data[1] = b.to_u8()
++            if !input_ok(encode, decode, data.view_of()) { return false }
++        }
++    }
++    true
++}
++
++/// One run of every length up to 600, and the boundary lengths for every byte.
++priv fn long_runs_ok(encode: |[u8]| -> Vec<u8>, decode: |[u8]| -> Option<Vec<u8>>) -> bool {
++    let data: Vec<u8> = []
++    for byte in [0u8, 1, 'a', 255] {
++        data.clear()
++        for _ in 0..600u64 {
++            data.push(byte)
++            if !input_ok(encode, decode, data.view_of()) { return false }
++        }
++    }
++    let lengths: [u64; 12] = [3, 127, 128, 254, 255, 256, 257, 510, 511, 512, 599, 600]
++    for byte in 0..256u64 {
++        for n in lengths {
++            data.clear()
++            add_run(mut data, byte, n)
++            if !input_ok(encode, decode, data.view_of()) { return false }
++        }
++    }
++    true
++}
++
++/// Runs next to each other, and inputs that need very many pairs.
++priv fn shapes_ok(encode: |[u8]| -> Vec<u8>, decode: |[u8]| -> Option<Vec<u8>>) -> bool {
++    let data: Vec<u8> = []
++    let lengths: [u64; 8] = [1, 2, 3, 254, 255, 256, 257, 300]
++    for first in lengths {
++        for second in lengths {
++            for byte in [0u64, 7, 255] {
++                let other = (byte + 1) % 256
++                data.clear()
++                add_run(mut data, byte, first)
++                add_run(mut data, other, second)
++                if !input_ok(encode, decode, data.view_of()) { return false }
++                // The first byte comes back after the second run.
++                if first + second < 600 {
++                    add_run(mut data, byte, 1)
++                    if !input_ok(encode, decode, data.view_of()) { return false }
++                }
++            }
++        }
++    }
++    // Run length `width`, repeated to 600 bytes, cycling through `period` values.
++    for width in [1u64, 2, 3, 5] {
++        for period in [2u64, 3, 256] {
++            data.clear()
++            for i in 0..600u64 {
++                data.push((i / width % period).to_u8())
++                if (i % 50 == 49 || i >= 254 && i <= 258) && !input_ok(encode, decode, data.view_of()) {
++                    return false
++                }
++            }
++        }
++    }
++    true
++}
++
++/// A number below `bound`, advancing `state`.
++@overflow(wrap)
++priv fn below(mut state: u64, bound: u64) -> u64 {
++    state += 0x9E3779B97F4A7C15
++    let z = state
++    z = (z ^ (z >> 30)) * 0xBF58476D1CE4E5B9
++    z = (z ^ (z >> 27)) * 0x94D049BB133111EB
++    (z ^ (z >> 31)) % bound
++}
++
++priv fn random_inputs_ok(
++    encode: |[u8]| -> Vec<u8>,
++    decode: |[u8]| -> Option<Vec<u8>>,
++    seed: u64,
++) -> bool {
++    let state = seed
++    let data: Vec<u8> = []
++    for round in 0..600u64 {
++        data.clear()
++        let size = below(mut state, 601)
++        let alphabet: u64 = if round % 3 == 0 { 2 } else if round % 3 == 1 { 4 } else { 256 }
++        let longest: u64 = if round % 2 == 0 { 4 } else { 300 }
++        while data.len() < size {
++            let n = std.num.min(1 + below(mut state, longest), size - data.len())
++            let byte = below(mut state, alphabet)
++            add_run(mut data, byte, n)
++        }
++        if !input_ok(encode, decode, data.view_of()) { return false }
++    }
++    true
++}
++
++/// Every pair the format allows, on its own.
++priv fn single_pairs_ok(decode: |[u8]| -> Option<Vec<u8>>) -> bool {
++    let pair: Vec<u8> = [1, 0]
++    for count in 1..256u64 {
++        pair[0] = count.to_u8()
++        for byte in 0..256u64 {
++            pair[1] = byte.to_u8()
++            if !decodes(decode, pair.view_of()) { return false }
++        }
++    }
++    true
++}
++
++/// Lists with more pairs than needed, long lists and large outputs.
++priv fn loose_pairs_ok(decode: |[u8]| -> Option<Vec<u8>>, seed: u64) -> bool {
++    let pairs: Vec<u8> = []
++    if !decodes(decode, pairs.view_of()) { return false }
++    // The same pair over and over, up to 600 bytes of input.
++    for count in [1u8, 2, 254, 255] {
++        for byte in [0u8, 1, 'a', 255] {
++            pairs.clear()
++            for i in 0..300u64 {
++                pairs.push(count)
++                pairs.push(byte)
++                if (i < 4 || i == 127 || i == 128 || i == 256 || i == 299) && !decodes(decode, pairs.view_of()) {
++                    return false
++                }
++            }
++        }
++    }
++    let state = seed
++    for round in 0..300u64 {
++        pairs.clear()
++        let size = 1 + below(mut state, 300)
++        let longest: u64 = if round % 4 == 0 { 255 } else { 5 }
++        let alphabet: u64 = if round % 3 == 0 { 2 } else { 256 }
++        for _ in 0..size {
++            pairs.push((1 + below(mut state, longest)).to_u8())
++            pairs.push(below(mut state, alphabet).to_u8())
++        }
++        if !decodes(decode, pairs.view_of()) { return false }
++    }
++    true
++}
++
++/// Odd lengths and zero counts.
++priv fn refusals_ok(decode: |[u8]| -> Option<Vec<u8>>, seed: u64) -> bool {
++    let state = seed
++    let bytes: Vec<u8> = []
++    // A lone byte, and a stray byte after a valid pair.
++    for byte in 0..256u64 {
++        bytes.clear()
++        bytes.push(byte.to_u8())
++        if !refuses(decode, bytes.view_of()) { return false }
++        bytes.clear()
++        bytes.push(1)
++        bytes.push('a')
++        bytes.push(byte.to_u8())
++        if !refuses(decode, bytes.view_of()) { return false }
++        // A zero count with each byte value: alone, first and last.
++        bytes.clear()
++        bytes.push(0)
++        bytes.push(byte.to_u8())
++        if !refuses(decode, bytes.view_of()) { return false }
++        bytes.push(2)
++        bytes.push(byte.to_u8())
++        if !refuses(decode, bytes.view_of()) { return false }
++        bytes.push(0)
++        bytes.push(byte.to_u8())
++        bytes[0] = 3
++        if !refuses(decode, bytes.view_of()) { return false }
++    }
++    // Every odd length up to 599, with varied, all-one and all-zero content.
++    for fill in 0..3u64 {
++        bytes.clear()
++        for i in 0..599u64 {
++            let byte = if fill == 0 { 1 + below(mut state, 255) } else if fill == 1 { 1 } else { 0 }
++            bytes.push(byte.to_u8())
++            if i % 2 == 0 && !refuses(decode, bytes.view_of()) { return false }
++        }
++    }
++    // A zero count at every position of a long list.
++    bytes.clear()
++    for _ in 0..300u64 {
++        bytes.push((1 + below(mut state, 3)).to_u8())
++        bytes.push(below(mut state, 256).to_u8())
++    }
++    for p in 0..300u64 {
++        let count = bytes[2 * p]
++        bytes[2 * p] = 0
++        if !refuses(decode, bytes.view_of()) { return false }
++        bytes[2 * p] = count
++    }
++    true
++}
+diff --git b/verification-2/laws_tests.blood b/verification-2/laws_tests.blood
+new file mode 100644
+index 0000000..f0579bb
+--- /dev/null
++++ b/verification-2/laws_tests.blood
+@@ -0,0 +1,42 @@
++namespace rle
++
++priv fn good_encode(data: [u8]) -> Vec<u8> {
++    let out: Vec<u8> = []
++    let i: u64 = 0
++    while i < data.len() {
++        let j = i + 1
++        while j < data.len() && data[j] == data[i] && j - i < 255 { j += 1 }
++        out.push((j - i).to_u8())
++        out.push(data[i])
++        i = j
++    }
++    out
++}
++
++priv fn good_decode(pairs: [u8]) -> Option<Vec<u8>> {
++    if pairs.len() % 2 != 0 { return .None }
++    let out: Vec<u8> = []
++    for p in 0..pairs.len() / 2 {
++        if pairs[2 * p] == 0 { return .None }
++        for _ in 0..pairs[2 * p].to_u64() { out.push(pairs[2 * p + 1]) }
++    }
++    .Some(out)
++}
++
++priv fn lax_decode(pairs: [u8]) -> Option<Vec<u8>> {
++    let out: Vec<u8> = []
++    for p in 0..pairs.len() / 2 {
++        for _ in 0..pairs[2 * p].to_u64() { out.push(pairs[2 * p + 1]) }
++    }
++    .Some(out)
++}
++
++test "a correct codec passes" {
++    for seed in [0u64, 1, 12345, std.u64.MAX] {
++        assert codec_ok({ d => good_encode(d) }, { p => good_decode(p) }, seed)
++    }
++}
++
++test "a lax decoder fails" {
++    assert !codec_ok({ d => good_encode(d) }, { p => lax_decode(p) }, 7)
++}
+diff --git b/verification-3/server.blood b/verification-3/server.blood
+new file mode 100644
+index 0000000..f31ed84
+--- /dev/null
++++ b/verification-3/server.blood
+@@ -0,0 +1,59 @@
++namespace lease
++
++/// Grants one lease at a time and fences writes by token.
++pub struct Server {
++    priv term: u64,
++    /// The token of the latest lease; 0 before the first one.
++    priv token: u64,
++    priv holder: u64,
++    priv until: u64,
++    priv released: bool,
++    /// The highest token of an accepted write.
++    priv written: u64,
++}
++
++pub fn Server.new(term: u64) -> Server {
++    Server { term, token: 0, holder: 0, until: 0, released: false, written: 0 }
++}
++
++pub fn Server.handle(mut s: Server, r: Request) -> Reply {
++    match r {
++        .Acquire { client, now } => s.acquire(client, now),
++        .Renew { token, now } => {
++            if token != s.token || !s.alive(now) { return .Rejected }
++            s.until = s.expiry(now)
++            .Renewed { until: s.until }
++        }
++        .Release { token } => {
++            if s.token == 0 || token != s.token || s.released { return .Rejected }
++            s.released = true
++            .Released
++        }
++        .Write { token } => {
++            if token == 0 || token > s.token || token < s.written { return .Rejected }
++            s.written = token
++            .Accepted
++        }
++    }
++}
++
++priv fn Server.acquire(mut s: Server, client: u64, now: u64) -> Reply {
++    if s.alive(now) {
++        if client != s.holder { return .Busy { until: s.until } }
++    } else {
++        s.token += 1
++        s.holder = client
++        s.until = s.expiry(now)
++        s.released = false
++    }
++    .Granted { token: s.token, until: s.until }
++}
++
++priv fn Server.alive(s: Server, now: u64) -> bool {
++    s.token != 0 && !s.released && now < s.until
++}
++
++/// `now` + `term`, held at the largest time instead of overflowing.
++priv fn Server.expiry(s: Server, now: u64) -> u64 {
++    if s.term > std.u64.MAX - now { std.u64.MAX } else { now + s.term }
++}
+diff --git b/verification-3/server_tests.blood b/verification-3/server_tests.blood
+new file mode 100644
+index 0000000..85c47f9
+--- /dev/null
++++ b/verification-3/server_tests.blood
+@@ -0,0 +1,36 @@
++namespace lease
++
++test "a repeated acquire returns the same lease" {
++    let s = Server.new(10)
++    assert s.handle(.Acquire { client: 1, now: 0 }) == .Granted { token: 1, until: 10 }
++    assert s.handle(.Acquire { client: 1, now: 5 }) == .Granted { token: 1, until: 10 }
++    assert s.handle(.Acquire { client: 2, now: 9 }) == .Busy { until: 10 }
++    assert s.handle(.Renew { token: 1, now: 9 }) == .Renewed { until: 19 }
++    assert s.handle(.Renew { token: 1, now: 19 }) == .Rejected
++    assert s.handle(.Acquire { client: 1, now: 19 }) == .Granted { token: 2, until: 29 }
++}
++
++test "late releases and writes" {
++    let s = Server.new(10)
++    assert s.handle(.Release { token: 0 }) == .Rejected
++    assert s.handle(.Write { token: 0 }) == .Rejected
++    assert s.handle(.Write { token: 1 }) == .Rejected
++    assert s.handle(.Acquire { client: 1, now: 0 }) == .Granted { token: 1, until: 10 }
++    assert s.handle(.Acquire { client: 2, now: 10 }) == .Granted { token: 2, until: 20 }
++    assert s.handle(.Release { token: 1 }) == .Rejected
++    assert s.handle(.Write { token: 1 }) == .Accepted
++    assert s.handle(.Write { token: 2 }) == .Accepted
++    assert s.handle(.Write { token: 2 }) == .Accepted
++    assert s.handle(.Write { token: 1 }) == .Rejected
++    assert s.handle(.Release { token: 2 }) == .Released
++    assert s.handle(.Release { token: 2 }) == .Rejected
++    assert s.handle(.Renew { token: 2, now: 11 }) == .Rejected
++    assert s.handle(.Write { token: 2 }) == .Accepted
++    assert s.handle(.Acquire { client: 2, now: 11 }) == .Granted { token: 3, until: 21 }
++}
++
++test "a huge term does not overflow" {
++    let s = Server.new(std.u64.MAX)
++    assert s.handle(.Acquire { client: 1, now: 5 }) == .Granted { token: 1, until: std.u64.MAX }
++    assert s.handle(.Renew { token: 1, now: 6 }) == .Renewed { until: std.u64.MAX }
++}
+diff --git b/verification-4/frame.blood b/verification-4/frame.blood
+new file mode 100644
+index 0000000..97548ec
+--- /dev/null
++++ b/verification-4/frame.blood
+@@ -0,0 +1,118 @@
++namespace wire
++
++/// One message. Every message has exactly one frame.
++@derive(Eq, Show)
++pub struct Message {
++    pub id: u64,
++    pub topic: str,
++    pub labels: Vec<str>,
++    pub urgent: bool,
++}
++
++/// The bytes are not a frame that `encode` can produce.
++pub struct BadFrame {}
++
++const MAGIC: u8 = 0x42
++const ID: u8 = 1
++const TOPIC: u8 = 2
++const LABEL: u8 = 3
++const URGENT: u8 = 4
++
++pub fn encode(m: Message) -> Vec<u8> {
++    let id: Vec<u8> = []
++    put_number(mut id, m.id)
++    let body: Vec<u8> = []
++    put_field(mut body, ID, id.view_of())
++    let topic = std.bytes.of_str(m.topic)
++    put_field(mut body, TOPIC, topic.view_of())
++    for i in 0..m.labels.len() {
++        let label = std.bytes.of_str(m.labels[i])
++        put_field(mut body, LABEL, label.view_of())
++    }
++    if m.urgent {
++        let empty: Vec<u8> = []
++        put_field(mut body, URGENT, empty.view_of())
++    }
++    let out: Vec<u8> = [MAGIC]
++    put_number(mut out, body.len())
++    for i in 0..body.len() { out.push(body[i]) }
++    out
++}
++
++pub fn decode(bytes: [u8]) -> Message fails { BadFrame } {
++    if bytes.len() == 0 || bytes[0] != MAGIC { fail BadFrame {} }
++    let pos: u64 = 1
++    let size = take_number(bytes, mut pos)?
++    if size != bytes.len() - pos { fail BadFrame {} }
++
++    let id_bytes = take_field(bytes, mut pos, ID)?
++    let used: u64 = 0
++    let id = take_number(id_bytes.view_of(), mut used)?
++    if used != id_bytes.len() { fail BadFrame {} }
++
++    let topic = take_text(bytes, mut pos, TOPIC)?
++    let labels: Vec<str> = []
++    while pos < bytes.len() && bytes[pos] == LABEL {
++        labels.push(take_text(bytes, mut pos, LABEL)?)
++    }
++    let urgent = false
++    if pos < bytes.len() {
++        let content = take_field(bytes, mut pos, URGENT)?
++        if content.len() != 0 || pos != bytes.len() { fail BadFrame {} }
++        urgent = true
++    }
++    Message { id, topic, labels, urgent }
++}
++
++priv fn put_number(mut out: Vec<u8>, n: u64) {
++    let rest = n
++    while rest >= 128 {
++        out.push((rest % 128 + 128).to_u8())
++        rest /= 128
++    }
++    out.push(rest.to_u8())
++}
++
++priv fn put_field(mut out: Vec<u8>, kind: u8, content: [u8]) {
++    out.push(kind)
++    put_number(mut out, content.len())
++    for i in 0..content.len() { out.push(content[i]) }
++}
++
++/// Reads a number at `pos` and moves past it.
++priv fn take_number(bytes: [u8], mut pos: u64) -> u64 fails { BadFrame } {
++    let value: u64 = 0
++    let scale: u64 = 1
++    // Ten groups of 7 bits cover a `u64`; the tenth holds its top bit only.
++    for group in 0..10u64 {
++        if pos >= bytes.len() { fail BadFrame {} }
++        let byte = bytes[pos]
++        pos += 1
++        if group == 9 && byte > 1 { fail BadFrame {} }
++        value += (byte % 128).to_u64() * scale
++        if byte < 128 {
++            // A zero last group means the number was longer than needed.
++            if byte == 0 && group > 0 { fail BadFrame {} }
++            return value
++        }
++        if group < 9 { scale *= 128 }
++    }
++    fail BadFrame {}
++}
++
++/// Reads the field of kind `kind` at `pos` and returns its content.
++priv fn take_field(bytes: [u8], mut pos: u64, kind: u8) -> Vec<u8> fails { BadFrame } {
++    if pos >= bytes.len() || bytes[pos] != kind { fail BadFrame {} }
++    pos += 1
++    let size = take_number(bytes, mut pos)?
++    if size > bytes.len() - pos { fail BadFrame {} }
++    let content: Vec<u8> = Vec.with_capacity(size)
++    for i in pos..pos + size { content.push(bytes[i]) }
++    pos += size
++    content
++}
++
++priv fn take_text(bytes: [u8], mut pos: u64, kind: u8) -> str fails { BadFrame } {
++    let content = take_field(bytes, mut pos, kind)?
++    std.text.from_utf8_slice(content.view_of()) catch { std.Malformed { .. } => fail BadFrame {} }
++}
+diff --git b/verification-4/frame_tests.blood b/verification-4/frame_tests.blood
+new file mode 100644
+index 0000000..b4f6b6c
+--- /dev/null
++++ b/verification-4/frame_tests.blood
+@@ -0,0 +1,81 @@
++namespace wire
++
++priv fn refused(bytes: [u8]) -> bool {
++    let r = try decode(bytes)
++    r.is_err()
++}
++
++priv fn round_trips(id: u64) -> bool {
++    let m = Message { id, topic: "é€😀", labels: ["", "a"], urgent: false }
++    let bytes = encode(m)
++    let back = decode(bytes.view_of()) catch { BadFrame {} => return false }
++    back == m
++}
++
++test "the example frame" {
++    let m = Message { id: 300, topic: "hi", labels: ["a"], urgent: true }
++    let want: Vec<u8> = [0x42, 0x0d, 1, 2, 0xac, 2, 2, 2, 'h', 'i', 3, 1, 'a', 4, 0]
++    let got = encode(m)
++    assert got == want
++    assert decode(want.view_of())? == m
++}
++
++test "round trips" {
++    for id in [0u64, 127, 128, 16383, 16384, std.u64.MAX - 1, std.u64.MAX] { assert round_trips(id) }
++    let long = "x".repeat(1000)
++    let m = Message { id: 1, topic: long, labels: [], urgent: true }
++    let bytes = encode(m)
++    assert decode(bytes.view_of())? == m
++}
++
++test "cut, extended and altered frames" {
++    let m = Message { id: std.u64.MAX, topic: "hi", labels: ["a", "b"], urgent: true }
++    let good = encode(m)
++    for n in 0..good.len() { assert refused(good[0..n]) }
++    let longer = good.clone()
++    longer.push(0)
++    assert refused(longer.view_of())
++    // Any single changed byte is refused or is another message's only frame.
++    for i in 0..good.len() {
++        for b in 0..256u64 {
++            let bad = good.clone()
++            bad[i] = b.to_u8()
++            let r = try decode(bad.view_of())
++            if r is .Ok(other) {
++                let again = encode(other)
++                assert again == bad
++            }
++        }
++    }
++}
++
++test "malformed frames" {
++    let cases: Vec<Vec<u8>> = [
++        // Longer than needed: the frame size, the id, a field size.
++        [0x42, 0x85, 0, 1, 1, 0, 2, 0],
++        [0x42, 6, 1, 2, 0x80, 0, 2, 0],
++        [0x42, 6, 1, 0x81, 0, 0, 2, 0],
++        // An id above u64, an empty id, two numbers in the id.
++        [0x42, 14, 1, 10, 255, 255, 255, 255, 255, 255, 255, 255, 255, 2, 2, 0],
++        [0x42, 4, 1, 0, 2, 0],
++        [0x42, 6, 1, 2, 0, 0, 2, 0],
++        // Missing, repeated, out of order, unknown.
++        [0x42, 0],
++        [0x42, 3, 1, 1, 0],
++        [0x42, 8, 1, 1, 0, 2, 0, 1, 1, 0],
++        [0x42, 7, 1, 1, 0, 2, 0, 2, 0],
++        [0x42, 5, 2, 0, 1, 1, 0],
++        [0x42, 9, 1, 1, 0, 2, 0, 4, 0, 4, 0],
++        [0x42, 9, 1, 1, 0, 2, 0, 4, 0, 3, 0],
++        [0x42, 8, 1, 1, 0, 2, 0, 4, 1, 0],
++        [0x42, 7, 1, 1, 0, 2, 0, 5, 0],
++        // Not UTF-8: a lone byte, an overlong form, a surrogate.
++        [0x42, 6, 1, 1, 0, 2, 1, 0xff],
++        [0x42, 7, 1, 1, 0, 2, 2, 0xc0, 0x80],
++        [0x42, 8, 1, 1, 0, 2, 3, 0xed, 0xa0, 0x80],
++        // A size near u64::MAX.
++        [0x42, 13, 1, 1, 0, 2, 255, 255, 255, 255, 255, 255, 255, 255, 255, 1],
++    ]
++    for i in 0..cases.len() { assert refused(cases[i].view_of()) }
++    assert !refused([0x42u8, 5, 1, 1, 0, 2, 0])
++}
+diff --git a/verification-5/cache.blood b/verification-5/cache.blood
+index ccc666f..99217ee 100644
+--- a/verification-5/cache.blood
++++ b/verification-5/cache.blood
+@@ -35,18 +35,30 @@ pub fn Cache.peek(c: Cache, key: str) -> Option<u64> { c.values.lookup(key) }
+ 
+ /// Stores a value and returns the key that had to go for it.
+ pub fn Cache.put(mut c: Cache, key: str, value: u64) -> Option<str> {
++    if c.values.contains(key) {
++        c.values.insert(key.clone(), value)
++        c.touch(key)
++        return .None
++    }
++    if c.capacity == 0 { return .None }
+     let gone: Option<str> = .None
+     if c.values.len() == c.capacity {
+         let oldest = c.order.remove(0) ?? ""
+         let _ = c.values.remove(oldest)
+         gone = .Some(move oldest)
+     }
+-    if !c.values.contains(key) { c.order.push(key.clone()) }
++    c.order.push(key.clone())
+     c.values.insert(key.clone(), value)
+     gone
+ }
+ 
+ pub fn Cache.remove(mut c: Cache, key: str) -> Option<u64> {
++    for i in 0..c.order.len() {
++        if c.order[i] == key {
++            let _ = c.order.remove(i) ?? ""
++            break
++        }
++    }
+     c.values.remove(key)
+ }
+ 
+diff --git a/verification-5/cache_tests.blood b/verification-5/cache_tests.blood
+index b09e9db..f273513 100644
+--- a/verification-5/cache_tests.blood
++++ b/verification-5/cache_tests.blood
+@@ -8,3 +8,33 @@ test "the key used longest ago goes first" {
+     assert c.put("c", 3) == .Some("b")
+     assert c.keys() == ["c", "a"]
+ }
++
++test "storing a key that is there evicts nothing and counts as a use" {
++    let c = Cache.new(2)
++    assert c.put("a", 1) is .None
++    assert c.put("b", 2) is .None
++    assert c.put("a", 3) is .None
++    assert c.keys() == ["a", "b"]
++    assert c.peek("a") == .Some(3)
++    assert c.put("c", 4) == .Some("b")
++}
++
++test "capacity zero stores nothing" {
++    let c = Cache.new(0)
++    assert c.put("a", 1) is .None
++    assert c.put("a", 2) is .None
++    assert c.get("a") is .None
++    assert c.len() == 0
++}
++
++test "removing frees the room" {
++    let c = Cache.new(2)
++    assert c.put("a", 1) is .None
++    assert c.put("b", 2) is .None
++    assert c.remove("a") == .Some(1)
++    assert c.remove("a") is .None
++    assert c.keys() == ["b"]
++    assert c.put("c", 3) is .None
++    assert c.put("d", 4) == .Some("b")
++    assert c.keys() == ["d", "c"]
++}

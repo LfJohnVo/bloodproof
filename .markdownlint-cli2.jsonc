@@ -8,6 +8,9 @@
   },
   "ignores": [
     "CHANGELOG.md",
+    // What the benchmark agents were told, word for word.
+    "benchmarks/*/prompts",
+    "benchmarks/*/tasks",
     "node_modules",
     ".git",
     "dist",

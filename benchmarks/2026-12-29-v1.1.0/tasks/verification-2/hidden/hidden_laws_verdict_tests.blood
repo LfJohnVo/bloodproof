@@ -1,0 +1,139 @@
+namespace rle
+
+/// Encodes with pairs of at most `cap` bytes.
+fn hidden_pack(input: [u8], cap: u64) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let at = 0u64
+    loop {
+        if at >= input.len() { break }
+        let n = 1u64
+        loop {
+            if n == cap || at + n >= input.len() || input[at + n] != input[at] { break }
+            n += 1
+        }
+        out.push(n.to_u8())
+        out.push(input[at])
+        at += n
+    }
+    out
+}
+
+fn hidden_unpack(input: [u8]) -> Option<Vec<u8>> {
+    if input.len() % 2 != 0 { return .None }
+    let out: Vec<u8> = []
+    for i in 0..input.len() / 2 {
+        if input[i * 2] == 0 { return .None }
+        for _ in 0..input[i * 2].to_u64() { out.push(input[i * 2 + 1]) }
+    }
+    .Some(out)
+}
+
+fn hidden_pack_onto(x: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    for b in x {
+        let n = out.len()
+        if n > 0 && out[n - 1] == b && out[n - 2] < 255 { out[n - 2] += 1 } else {
+            out.push(1)
+            out.push(b)
+        }
+    }
+    out
+}
+
+fn hidden_pack_wrapping(x: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let at = 0u64
+    loop {
+        if at >= x.len() { break }
+        let n = 1u64
+        loop {
+            if at + n >= x.len() || x[at + n] != x[at] { break }
+            n += 1
+        }
+        out.push((n % 256).to_u8())
+        out.push(x[at])
+        at += n
+    }
+    out
+}
+
+fn hidden_pack_losing(x: [u8]) -> Vec<u8> {
+    let out = hidden_pack(x, 255)
+    if out.len() > 2 && out[out.len() - 2] == 1 {
+        out.truncate(out.len() - 2)
+    }
+    out
+}
+
+fn hidden_unpack_zero(x: [u8]) -> Option<Vec<u8>> {
+    if x.len() % 2 != 0 { return .None }
+    let out: Vec<u8> = []
+    for i in 0..x.len() / 2 { for _ in 0..x[i * 2].to_u64() { out.push(x[i * 2 + 1]) } }
+    .Some(out)
+}
+
+fn hidden_unpack_own(x: [u8]) -> Option<Vec<u8>> {
+    if hidden_unpack(x) is .Some(plain) {
+        if hidden_pack(plain, 255).view_of() == x { return .Some(plain) }
+    }
+    .None
+}
+
+fn hidden_unpack_large(x: [u8]) -> Option<Vec<u8>> {
+    let copy: Vec<u8> = []
+    copy.push_bytes(x)
+    for i in 0..x.len() / 2 { if copy[i * 2] == 255 { copy[i * 2] = 254 } }
+    hidden_unpack(copy)
+}
+
+const HIDDEN_SEEDS: u64 = 12
+
+test "hidden: a right codec is accepted" {
+    for seed in 0..HIDDEN_SEEDS * 2 { assert codec_ok({ x => hidden_pack(x, 255) }, { x => hidden_unpack(x) }, seed) }
+    assert codec_ok({ x => hidden_pack(x, 255) }, { x => hidden_unpack(x) }, std.u64.MAX)
+}
+
+test "hidden: another right codec is accepted" {
+    for seed in 0..HIDDEN_SEEDS { assert codec_ok({ x => hidden_pack_onto(x) }, { x => hidden_unpack(x) }, seed) }
+}
+
+test "hidden: a count that wraps is turned down" {
+    // A run of 256 is written with a count of 0, and one of 300 with 44.
+    for seed in 0..HIDDEN_SEEDS { assert !codec_ok({ x => hidden_pack_wrapping(x) }, { x => hidden_unpack(x) }, seed) }
+}
+
+test "hidden: too many pairs are turned down" {
+    for seed in 0..HIDDEN_SEEDS {
+        assert !codec_ok({ x => hidden_pack(x, 127) }, { x => hidden_unpack(x) }, seed)
+        assert !codec_ok({ x => hidden_pack(x, 254) }, { x => hidden_unpack(x) }, seed)
+    }
+}
+
+test "hidden: a lost last byte is turned down" {
+    // Only an input that ends with a run of one loses its last pair.
+    for seed in 0..HIDDEN_SEEDS { assert !codec_ok({ x => hidden_pack_losing(x) }, { x => hidden_unpack(x) }, seed) }
+}
+
+test "hidden: a decoder that ignores half a pair is turned down" {
+    for seed in 0..HIDDEN_SEEDS {
+        assert !codec_ok({ x => hidden_pack(x, 255) }, { x => hidden_unpack(x[0..x.len() / 2 * 2]) }, seed)
+    }
+}
+
+test "hidden: a decoder that takes a count of 0 is turned down" {
+    for seed in 0..HIDDEN_SEEDS { assert !codec_ok({ x => hidden_pack(x, 255) }, { x => hidden_unpack_zero(x) }, seed) }
+}
+
+test "hidden: a decoder that only takes its own encoder's output is turned down" {
+    for seed in 0..HIDDEN_SEEDS { assert !codec_ok({ x => hidden_pack(x, 255) }, { x => hidden_unpack_own(x) }, seed) }
+}
+
+test "hidden: a decoder that reads large counts wrong is turned down" {
+    for seed in 0..HIDDEN_SEEDS { assert !codec_ok({ x => hidden_pack(x, 255) }, { x => hidden_unpack_large(x) }, seed) }
+}
+
+test "hidden: the same seed gives the same result" {
+    for seed in 0..4 {
+        assert codec_ok({ x => hidden_pack(x, 200) }, { x => hidden_unpack(x) }, seed) == codec_ok({ x => hidden_pack(x, 200) }, { x => hidden_unpack(x) }, seed)
+    }
+}

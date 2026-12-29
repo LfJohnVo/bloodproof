@@ -1,0 +1,109 @@
+namespace lease
+
+/// The rules once more, written over a list of everything that happened.
+struct HiddenJudge { term: u64, owner: Vec<u64>, until: Vec<u64>, over: Vec<bool>, best_write: u64 }
+
+fn HiddenJudge.answer(mut j: HiddenJudge, r: Request) -> Reply {
+    let last = j.owner.len()
+    match r {
+        .Acquire { client, now } => {
+            if last > 0 && !j.over[last - 1] && now < j.until[last - 1] {
+                if j.owner[last - 1] == client { return .Granted { token: last, until: j.until[last - 1] } }
+                return .Busy { until: j.until[last - 1] }
+            }
+            j.owner.push(client)
+            j.until.push(now + j.term)
+            j.over.push(false)
+            .Granted { token: last + 1, until: now + j.term }
+        }
+        .Renew { token, now } => {
+            if last == 0 || token != last || j.over[last - 1] || now >= j.until[last - 1] { return .Rejected }
+            j.until[last - 1] = now + j.term
+            .Renewed { until: now + j.term }
+        }
+        .Release { token } => {
+            if last == 0 || token != last || j.over[last - 1] { return .Rejected }
+            j.over[last - 1] = true
+            .Released
+        }
+        .Write { token } => {
+            if token == 0 || token > last || token < j.best_write { return .Rejected }
+            j.best_write = token
+            .Accepted
+        }
+    }
+}
+
+const HIDDEN_MOVES: u64 = 11
+
+/// The `n`th thing that can happen at time `now`, or nothing when only time passes.
+fn hidden_message(n: u64, now: u64) -> Option<Request> {
+    match n {
+        0 => .Some(.Acquire { client: 7, now })
+        1 => .Some(.Acquire { client: 8, now })
+        2 => .Some(.Renew { token: 1, now })
+        3 => .Some(.Renew { token: 2, now })
+        4 => .Some(.Release { token: 1 })
+        5 => .Some(.Release { token: 2 })
+        6 => .Some(.Write { token: 1 })
+        7 => .Some(.Write { token: 2 })
+        8 => .Some(.Write { token: 0 })
+        9 => .Some(.Write { token: 3 })
+        _ => .None
+    }
+}
+
+/// Plays the moves in the digits of `path`, and says how many of them were answered right.
+fn hidden_play(path: u64, steps: u64) -> u64 {
+    let server = Server.new(2)
+    let judge = HiddenJudge { term: 2, owner: [], until: [], over: [], best_write: 0 }
+    let now = 5u64
+    let rest = path
+    for i in 0..steps {
+        if hidden_message(rest % HIDDEN_MOVES, now) is .Some(m) {
+            if server.handle(m) != judge.answer(m) { return i }
+        } else { now += 1 }
+        rest /= HIDDEN_MOVES
+    }
+    steps
+}
+
+test "hidden: the usual course" {
+    let s = Server.new(10)
+    assert s.handle(.Write { token: 1 }) == .Rejected
+    assert s.handle(.Acquire { client: 1, now: 0 }) == .Granted { token: 1, until: 10 }
+    assert s.handle(.Acquire { client: 2, now: 9 }) == .Busy { until: 10 }
+    assert s.handle(.Renew { token: 1, now: 9 }) == .Renewed { until: 19 }
+    assert s.handle(.Acquire { client: 2, now: 19 }) == .Granted { token: 2, until: 29 }
+    assert s.handle(.Write { token: 1 }) == .Accepted
+    assert s.handle(.Write { token: 2 }) == .Accepted
+    assert s.handle(.Write { token: 1 }) == .Rejected
+}
+
+test "hidden: a repeated acquire changes nothing" {
+    let s = Server.new(10)
+    assert s.handle(.Acquire { client: 1, now: 0 }) == .Granted { token: 1, until: 10 }
+    assert s.handle(.Acquire { client: 1, now: 4 }) == .Granted { token: 1, until: 10 }
+    assert s.handle(.Acquire { client: 1, now: 10 }) == .Granted { token: 2, until: 20 }
+}
+
+test "hidden: a late release does not end the next lease" {
+    let s = Server.new(10)
+    assert s.handle(.Acquire { client: 1, now: 0 }) == .Granted { token: 1, until: 10 }
+    assert s.handle(.Release { token: 1 }) == .Released
+    assert s.handle(.Acquire { client: 2, now: 1 }) == .Granted { token: 2, until: 11 }
+    assert s.handle(.Release { token: 1 }) == .Rejected
+    assert s.handle(.Acquire { client: 1, now: 2 }) == .Busy { until: 11 }
+}
+
+test "hidden: every course of four messages" {
+    for path in 0..HIDDEN_MOVES * HIDDEN_MOVES * HIDDEN_MOVES * HIDDEN_MOVES { assert hidden_play(path, 4) == 4 }
+}
+
+test "hidden: many long courses" {
+    let seed = 1u64
+    for _ in 0..4000 {
+        seed = std.u64.wrapping_add(std.u64.wrapping_mul(seed, 6_364_136_223_846_793_005), 1_442_695_040_888_963_407)
+        assert hidden_play(seed, 16) == 16
+    }
+}

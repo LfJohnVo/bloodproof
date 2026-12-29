@@ -1,0 +1,7 @@
+namespace post
+
+pub fn main() fails { Bounced, Unavailable } {
+    provide { std.sys.SystemStdio, Mailer.Console } {
+        let _ = Mailer.send("ana@example.com", "Your parcel is on its way")?
+    }
+}

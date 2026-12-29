@@ -1,0 +1,9 @@
+namespace meter
+
+test "the small app" {
+    provide { Hello.App } {
+        assert http.call(.Get, "/hello/ann").body.as_bytes().to_str()? == "hello ann"
+        assert http.call(.Post, "/hello/ann").status == 202
+        assert http.call(.Get, "/bye").status == 404
+    }
+}

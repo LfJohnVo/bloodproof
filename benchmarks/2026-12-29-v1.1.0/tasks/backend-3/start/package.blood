@@ -1,0 +1,7 @@
+Package {
+    name: "orders"
+    version: "0.1.0"
+    entry: "orders.main"
+    toolchain: "0.0.26"
+    caps: [.Clock]
+}

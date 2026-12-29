@@ -1,0 +1,622 @@
+diff --git b/effects-1/lockout.blood b/effects-1/lockout.blood
+new file mode 100644
+index 0000000..8c184ff
+--- /dev/null
++++ b/effects-1/lockout.blood
+@@ -0,0 +1,51 @@
++namespace login
++
++/// Where one user stands: either counting failures, or locked since a reading of the clock.
++@derive(Copy)
++struct Account { failures: u64, locked_at: Option<u64> }
++
++/// Failed logins by user. Time is measured on the monotonic clock, so setting the date and time
++/// of the machine changes nothing.
++pub struct Lockout {
++    priv limit: u64
++    priv pause_ns: u64
++    // A tree, not a hash map: whoever is logging in chooses the names.
++    priv accounts: std.BTreeMap<str, Account>
++}
++
++pub fn Lockout.new(limit: u64, pause: std.time.Duration) -> Lockout {
++    let pause_ns = if pause.ns > 0 { pause.ns.to_u64() } else { 0 }
++    Lockout { limit, pause_ns, accounts: std.BTreeMap.new<str, Account>() }
++}
++
++pub fn Lockout.failed(mut l: Lockout, user: str) needs { std.sys.Clock } {
++    let now = std.sys.Clock.now()
++    let failures: u64 = 0
++    if l.accounts.get_cloned(user) is .Some(a) {
++        // A lock that has run out leaves nothing behind.
++        if a.locked_at is .Some(at) {
++            if l.holds(at, now) { return }
++        } else {
++            failures = a.failures
++        }
++    }
++    failures += 1
++    let locked_at: Option<u64> = if failures >= l.limit { .Some(now) } else { .None }
++    l.accounts.insert(user.clone(), Account { failures, locked_at })
++}
++
++pub fn Lockout.succeeded(mut l: Lockout, user: str) {
++    let _ = l.accounts.remove(user)
++}
++
++pub fn Lockout.is_locked(l: Lockout, user: str) -> bool needs { std.sys.Clock } {
++    if l.accounts.get_cloned(user) is .Some(a) {
++        if a.locked_at is .Some(at) { return l.holds(at, std.sys.Clock.now()) }
++    }
++    false
++}
++
++/// Whether a lock taken at `at` is still on at `now`.
++fn Lockout.holds(l: Lockout, at: u64, now: u64) -> bool {
++    now.saturating_sub(at) < l.pause_ns
++}
+diff --git b/effects-1/lockout_tests.blood b/effects-1/lockout_tests.blood
+new file mode 100644
+index 0000000..c8e94c8
+--- /dev/null
++++ b/effects-1/lockout_tests.blood
+@@ -0,0 +1,39 @@
++namespace login
++
++test "locks at the limit for exactly the pause" {
++    provide { std.sys.Clock.Test } {
++        let l = Lockout.new(3, std.time.seconds(10))
++        assert !l.is_locked("ana")
++        l.failed("ana")
++        l.failed("ana")
++        assert !l.is_locked("ana")
++        l.failed("ana")
++        assert l.is_locked("ana")
++        assert !l.is_locked("bo")
++        std.sys.Clock.Test.advance(std.time.seconds(5))
++        l.failed("ana")
++        std.sys.Clock.Test.advance(std.time.nanos(4999999999))
++        assert l.is_locked("ana")
++        std.sys.Clock.Test.advance(std.time.nanos(1))
++        assert !l.is_locked("ana")
++        l.failed("ana")
++        l.failed("ana")
++        assert !l.is_locked("ana")
++        l.failed("ana")
++        assert l.is_locked("ana")
++        l.succeeded("ana")
++        assert !l.is_locked("ana")
++    }
++}
++
++test "success clears the count" {
++    provide { std.sys.Clock.Test } {
++        let l = Lockout.new(2, std.time.seconds(10))
++        l.failed("ana")
++        l.succeeded("ana")
++        l.failed("ana")
++        l.failed("bo")
++        assert !l.is_locked("ana")
++        assert !l.is_locked("bo")
++    }
++}
+diff --git b/effects-2/delivery.blood b/effects-2/delivery.blood
+new file mode 100644
+index 0000000..5199b5c
+--- /dev/null
++++ b/effects-2/delivery.blood
+@@ -0,0 +1,35 @@
++namespace post
++
++/// Repeats sends that found the mail server away, waiting twice as long before each new one.
++pub layer Mailer.Retry(attempts: u32, wait_ms: i64): Mailer needs { Mailer, std.sys.Clock } {
++    fn send(to: str, body: str) -> u64 fails { Bounced, Unavailable } {
++        // With no attempt allowed there is no answer from the server to pass on.
++        if attempts == 0 { fail Unavailable { detail: "no attempts allowed" } }
++        loop (made: u32 = 1, wait: i64 = wait_ms) {
++            try { break Mailer.send(to, body)? } catch {
++                Unavailable { detail } => { if made == attempts { fail Unavailable { detail: detail.clone() } } }
++                Bounced { to: dead } => fail Bounced { to: dead.clone() }
++            }
++            std.sys.Clock.sleep(std.time.Duration { ns: wait.saturating_mul(1000000) })
++            continue(made + 1, wait.saturating_mul(2))
++        }
++    }
++}
++
++/// What became of each address, in the order it was given.
++@derive(Eq, Show)
++pub struct Report { pub sent: Vec<u64>, pub bounced: Vec<str>, pub unavailable: Vec<str> }
++
++/// Sends `body` to every address. A failure does not stop the others.
++pub fn send_all(to: [str], body: str) -> Report needs { Mailer } {
++    let sent = Vec.new<u64>()
++    let bounced = Vec.new<str>()
++    let unavailable = Vec.new<str>()
++    for address in to {
++        try { sent.push(Mailer.send(address, body)?) } catch {
++            Bounced { .. } => bounced.push(address.clone())
++            Unavailable { .. } => unavailable.push(address.clone())
++        }
++    }
++    Report { sent, bounced, unavailable }
++}
+diff --git b/effects-2/delivery_tests.blood b/effects-2/delivery_tests.blood
+new file mode 100644
+index 0000000..77cb228
+--- /dev/null
++++ b/effects-2/delivery_tests.blood
+@@ -0,0 +1,49 @@
++namespace post
++
++/// Answers by address: "gone" bounces, "away" never answers, "slow" answers on the third try.
++layer Mailer.Script(move slow_left: std.sync.Atomic<u32>): Mailer {
++    fn send(to: str, body: str) -> u64 fails { Bounced, Unavailable } {
++        if to == "gone" { fail Bounced { to: to.clone() } }
++        if to == "away" { fail Unavailable { detail: "down" } }
++        if to == "slow" && slow_left.load(.SeqCst) > 0 {
++            let _ = slow_left.fetch_sub(1, .SeqCst)
++            fail Unavailable { detail: "busy" }
++        }
++        body.len()
++    }
++}
++
++fn attempt(to: str) -> u64 needs { Mailer } {
++    try { Mailer.send(to, "hello")? } catch {
++        Bounced { .. } => 100
++        Unavailable { .. } => 200
++    }
++}
++
++test "retries with doubling waits and gives up" {
++    provide { std.sys.Clock.Test, Mailer.Script(std.sync.Atomic.new<u32>(2)), Mailer.Retry(3, 10) } {
++        assert attempt("slow") == 5
++        assert std.sys.Clock.now() == 30000000
++        assert attempt("away") == 200
++        assert std.sys.Clock.now() == 60000000
++        assert attempt("gone") == 100
++        assert std.sys.Clock.now() == 60000000
++    }
++}
++
++test "one attempt never sleeps" {
++    provide { std.sys.Clock.Test, Mailer.Script(std.sync.Atomic.new<u32>(0)), Mailer.Retry(1, 10) } {
++        assert attempt("away") == 200
++        assert std.sys.Clock.now() == 0
++    }
++}
++
++test "send_all sorts the outcomes in order" {
++    provide { Mailer.Script(std.sync.Atomic.new<u32>(0)) } {
++        let to: Vec<str> = ["a", "gone", "away", "b"]
++        let report = send_all(to.view_of(), "hi")
++        assert report.sent == [2, 2]
++        assert report.bounced == ["gone"]
++        assert report.unavailable == ["away"]
++    }
++}
+diff --git b/effects-3/tickets.blood b/effects-3/tickets.blood
+new file mode 100644
+index 0000000..9f0cb6c
+--- /dev/null
++++ b/effects-3/tickets.blood
+@@ -0,0 +1,50 @@
++namespace desk
++
++/// The ticket file holds something other than a ticket number.
++pub struct Damaged { pub path: str }
++
++/// The last number handed out, or 0 when `path` does not exist.
++pub fn last_ticket(path: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, Damaged } {
++    let bytes = try { std.sys.Fs.read(path)? } catch {
++        e => {
++            if e.kind == std.sys.IoKind.NotFound { return 0 }
++            fail e
++        }
++    }
++    parse_ticket(path, bytes.view_of())?
++}
++
++/// Hands out the next number. It is on stable storage before this returns.
++pub fn next_ticket(path: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, Damaged } {
++    // Callers take turns on the parent directory: it survives the rename and adds no file.
++    let dir: std.os.Fd = std.sys.Fs.open(parent_dir(path), std.sys.OpenHow.Read)?
++    defer std.sys.Fs.close_quiet(move dir)
++    std.sys.Fs.lock(dir, std.os.FlockMode.Exclusive)?
++
++    let last = last_ticket(path)?
++    // No number follows the largest one.
++    if last == std.u64.MAX { fail Damaged { path: path.clone() } }
++    let next = last + 1
++    let line = "$next\n"
++    std.sys.Fs.write_durable(path, std.bytes.of_str(line).view_of(), std.os.SyncMode.Stable)?
++    next
++}
++
++fn parent_dir(path: str) -> str {
++    let dir = try { std.path.parent(path)?.clone() } catch { _ => "." }
++    if dir.is_empty() { "." } else { dir }
++}
++
++/// Decimal digits with at most one line feed after them.
++fn parse_ticket(path: str, bytes: [u8]) -> u64 fails { Damaged } {
++    let end = if bytes.len() > 0 && bytes[bytes.len() - 1] == '\n' { bytes.len() - 1 } else { bytes.len() }
++    if end == 0 { fail Damaged { path: path.clone() } }
++    loop (i: u64 = 0, n: u64 = 0) {
++        if i == end { break n }
++        let b = bytes[i]
++        if b < '0' || b > '9' { fail Damaged { path: path.clone() } }
++        let digit = (b - '0').to_u64()
++        if n > (std.u64.MAX - digit) / 10 { fail Damaged { path: path.clone() } }
++        continue(i + 1, n * 10 + digit)
++    }
++}
+diff --git b/effects-3/tickets_tests.blood b/effects-3/tickets_tests.blood
+new file mode 100644
+index 0000000..8d12121
+--- /dev/null
++++ b/effects-3/tickets_tests.blood
+@@ -0,0 +1,64 @@
++namespace desk
++
++fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
++    std.sys.write_text(path, text)?
++}
++
++fn refused_last_ticket(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
++    try { let _ = last_ticket(path)?; false } catch { Damaged { .. } => true, e => fail e }
++}
++
++fn refused_next_ticket(path: str) -> bool needs { std.sys.Fs } fails { std.sys.IoError } {
++    try { let _ = next_ticket(path)?; false } catch { Damaged { .. } => true, e => fail e }
++}
++
++test "counts from one and writes one line" {
++    provide { std.sys.MemFs } {
++        assert last_ticket("t")? == 0
++        assert next_ticket("t")? == 1
++        assert next_ticket("t")? == 2
++        assert std.sys.Fs.read_text("t")? == "2\n"
++        put("t", "41")?
++        assert next_ticket("t")? == 42
++        assert std.sys.Fs.list(".")?.len() == 1
++    }
++}
++
++test "damage is reported and left alone" {
++    provide { std.sys.MemFs } {
++        for text in ["", "\n", "x", "+5\n", "5\n\n", "5 \n", "-1\n", "18446744073709551616\n"] {
++            put("t", text)?
++            assert refused_last_ticket("t")?
++            assert refused_next_ticket("t")?
++            assert std.sys.Fs.read_text("t")? == text
++        }
++        put("t", "18446744073709551615\n")?
++        assert last_ticket("t")? == std.u64.MAX
++        assert refused_next_ticket("t")?
++    }
++}
++
++layer Cut: std.sim.CutSweepTarget needs { std.sys.Fs } {
++    fn setup() fails { std.sys.IoError } {
++        std.sys.Fs.make_dir_all("d")?
++        std.sys.Fs.write_durable("d/t", std.bytes.of_str("7\n").view_of(), std.os.SyncMode.Stable)?
++    }
++    fn run() fails { std.sys.IoError } {
++        try { let _ = next_ticket("d/t")? } catch {
++            Damaged { .. } => {}
++            e => fail e
++        }
++    }
++    fn verify() -> bool fails { std.sys.IoError } {
++        let text = std.sys.Fs.read_text("d/t") ?? "?"
++        text == "7\n" || text == "8\n"
++    }
++}
++
++test "a power cut leaves the old or the new number" {
++    provide { std.sim.SimDisk, std.sys.SimFs, Cut } {
++        let sweep = std.sim.sim_fs_cut_sweep()?
++        assert sweep.passed
++        assert sweep.edges > 0
++    }
++}
+diff --git a/effects-4/main.blood b/effects-4/main.blood
+index 3b5b4f1..99988f1 100644
+--- a/effects-4/main.blood
++++ b/effects-4/main.blood
+@@ -1,41 +1,27 @@
+ namespace tidy
+ 
+-/// Deletes the database dumps that are older than the retention time.
+-///
+-/// `TIDY_DIR` names the directory. `TIDY_KEEP_DAYS` is the retention time, 14 days when not set.
+-/// A dump is called `db-YYYY-MM-DD.dump`. Other files are none of our business.
++/// Deletes the database dumps that are older than the retention time. See `settings` and `prune`.
+ pub fn main() {
+     provide { std.sys.Host } {
+-        let dir = std.sys.Env.var("TIDY_DIR") ?? ""
+-        if dir.is_empty() {
+-            std.sys.Stdio.eprintln("TIDY_DIR is not set")
+-            return
+-        }
+-        let raw = std.sys.Env.var("TIDY_KEEP_DAYS") ?? "14"
+-        let parsed: Option<u64> = .None
+-        try { parsed = .Some(std.text.parse_u64(raw)?) } catch { _ => {} }
+-        if parsed is .Some(keep) {
+-            let today = std.time.days_from_civil(std.time.utc(std.sys.Clock.wall()).date)
+-            let names: Vec<str> = []
+-            try { for e in std.sys.Fs.list(dir)? { names.push(e.name.clone()) } } catch {
+-                std.sys.IoError { .. } => std.sys.Stdio.eprintln("cannot read $dir")
++        try {
++            let s = settings()?
++            let pruned = try { prune(s)? } catch {
++                std.sys.IoError { .. } => {
++                    std.sys.Stdio.eprintln("cannot read ${s.dir}")
++                    return
++                }
+             }
+-            for name in names {
+-                let stem = std.text.strip_suffix(std.text.strip_prefix(name, "db-") ?? "", ".dump") ?? ""
+-                if stem.len() != 10 { continue }
+-                let day: Option<std.time.Date> = .None
+-                try { day = .Some(std.time.parse_date(stem)?) } catch { _ => {} }
+-                if day is .Some(d) && today - std.time.days_from_civil(d) > keep.to_i64() {
+-                    try {
+-                        std.sys.Fs.remove("$dir/$name")?
+-                        std.sys.Stdio.write_out("deleted $name\n")?
+-                    } catch {
+-                        std.sys.IoError { .. } => std.sys.Stdio.eprintln("cannot delete $name")
+-                    }
++            // With standard output gone there is nowhere left to report to.
++            report(pruned) ?? {}
++        } catch {
++            BadSetting { name } => {
++                if name == "TIDY_DIR" {
++                    std.sys.Stdio.eprintln("TIDY_DIR is not set")
++                } else {
++                    let raw = std.sys.Env.var(name) ?? ""
++                    std.sys.Stdio.eprintln("$name is not a number of days: $raw")
+                 }
+             }
+-        } else {
+-            std.sys.Stdio.eprintln("TIDY_KEEP_DAYS is not a number of days: $raw")
+         }
+     }
+ }
+diff --git a/effects-4/package.blood b/effects-4/package.blood
+index c8b910b..71e9485 100644
+--- a/effects-4/package.blood
++++ b/effects-4/package.blood
+@@ -3,4 +3,5 @@ Package {
+     version: "0.1.0"
+     entry: "tidy.main"
+     toolchain: "0.0.26"
++    caps: [.Clock, .Env, .Fs, .Stdio]
+ }
+diff --git b/effects-4/prune.blood b/effects-4/prune.blood
+new file mode 100644
+index 0000000..5cca5b5
+--- /dev/null
++++ b/effects-4/prune.blood
+@@ -0,0 +1,68 @@
++namespace tidy
++
++/// Where the dumps are and how long they are kept.
++pub struct Settings { pub dir: str, pub keep_days: u64 }
++
++/// The environment variable that is missing or wrong.
++pub struct BadSetting { pub name: str }
++
++/// File names of the old dumps, by what became of them.
++@derive(Eq, Show)
++pub struct Pruned { pub deleted: Vec<str>, pub stuck: Vec<str> }
++
++/// `TIDY_DIR` names the directory. `TIDY_KEEP_DAYS` is the retention time, 14 days when not set.
++pub fn settings() -> Settings needs { std.sys.Env } fails { BadSetting } {
++    let dir = std.sys.Env.var("TIDY_DIR") ?? ""
++    if dir.is_empty() { fail BadSetting { name: "TIDY_DIR" } }
++    let raw = std.sys.Env.var("TIDY_KEEP_DAYS") ?? "14"
++    let keep_days = try { std.text.parse_u64(raw)? } catch { _ => fail BadSetting { name: "TIDY_KEEP_DAYS" } }
++    Settings { dir, keep_days }
++}
++
++/// Deletes the dumps in `s.dir` that are older than `s.keep_days`.
++pub fn prune(s: Settings) -> Pruned needs { std.sys.Clock, std.sys.Fs } fails { std.sys.IoError } {
++    let today = std.time.days_from_civil(std.time.utc(std.sys.Clock.wall()).date)
++    let deleted = Vec.new<str>()
++    let stuck = Vec.new<str>()
++    for e in std.sys.Fs.list(s.dir)? {
++        if !is_old_dump(e.name, today, s.keep_days) { continue }
++        try {
++            std.sys.Fs.remove("${s.dir}/${e.name}")?
++            deleted.push(e.name.clone())
++        } catch {
++            std.sys.IoError { .. } => stuck.push(e.name.clone())
++        }
++    }
++    deleted.sort()
++    stuck.sort()
++    Pruned { deleted, stuck }
++}
++
++/// A dump is called `db-YYYY-MM-DD.dump`. Other files are none of our business.
++fn is_old_dump(name: str, today: i64, keep_days: u64) -> bool {
++    let stem = std.text.strip_suffix(std.text.strip_prefix(name, "db-") ?? "", ".dump") ?? ""
++    if stem.len() != 10 { return false }
++    try {
++        let age = today - std.time.days_from_civil(std.time.parse_date(stem)?)
++        age > 0 && age.to_u64() > keep_days
++    } catch { _ => false }
++}
++
++/// Says what was deleted and what could not be, in the order of the file names.
++pub fn report(p: Pruned) needs { std.sys.Stdio } fails { std.sys.IoError } {
++    // A broken standard output must not hide the dumps that are stuck.
++    let broken: Option<std.sys.IoError> = .None
++    loop (d: u64 = 0, k: u64 = 0) {
++        if d == p.deleted.len() && k == p.stuck.len() { break }
++        if k == p.stuck.len() || (d < p.deleted.len() && p.deleted[d] < p.stuck[k]) {
++            try { std.sys.Stdio.write_out("deleted ${p.deleted[d]}\n")? } catch {
++                e => { broken = .Some(e) }
++            }
++            continue(d + 1, k)
++        } else {
++            std.sys.Stdio.eprintln("cannot delete ${p.stuck[k]}")
++            continue(d, k + 1)
++        }
++    }
++    if broken is .Some(e) { fail e }
++}
+diff --git b/effects-4/prune_tests.blood b/effects-4/prune_tests.blood
+new file mode 100644
+index 0000000..0e361db
+--- /dev/null
++++ b/effects-4/prune_tests.blood
+@@ -0,0 +1,36 @@
++namespace tidy
++
++test "settings follow the environment" {
++    provide { std.sys.Env.Test } {
++        assert bad_name() == "TIDY_DIR"
++        std.sys.Env.Test.set("TIDY_DIR", "d")
++        assert settings()?.keep_days == 14
++        std.sys.Env.Test.set("TIDY_KEEP_DAYS", "")
++        assert bad_name() == "TIDY_KEEP_DAYS"
++        std.sys.Env.Test.set("TIDY_KEEP_DAYS", "3")
++        assert settings()?.keep_days == 3
++    }
++}
++
++fn bad_name() -> str needs { std.sys.Env } {
++    try { let _ = settings()?; "" } catch { BadSetting { name } => name.clone() }
++}
++
++test "prune deletes only old dumps and reports in name order" {
++    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture } {
++        std.sys.Clock.Test.advance(std.time.seconds(20 * 86400))
++        std.sys.Fs.make_dir_all("d/db-1970-01-02.dump/inside")?
++        for name in ["db-1970-01-03.dump", "db-1970-01-01.dump", "db-1970-01-07.dump", "db-1970-01-21.dump", "notes", "db-1970-1-1.dump"] {
++            std.sys.write_text("d/$name", "x")?
++        }
++        let p = prune(Settings { dir: "d", keep_days: 14 })?
++        assert p.deleted == ["db-1970-01-01.dump", "db-1970-01-03.dump"]
++        assert p.stuck == ["db-1970-01-02.dump"]
++        assert std.sys.Fs.list("d")?.len() == 5
++        report(p)?
++        assert std.sys.Stdio.Capture.stdout_text()? == "deleted db-1970-01-01.dump\ndeleted db-1970-01-03.dump\n"
++        assert std.sys.Stdio.Capture.stderr_text()? == "cannot delete db-1970-01-02.dump\n"
++        let missing: Option<Pruned> = try prune(Settings { dir: "nowhere", keep_days: 1 })
++        assert missing.is_none()
++    }
++}
+diff --git b/effects-5/collect.blood b/effects-5/collect.blood
+new file mode 100644
+index 0000000..63273b0
+--- /dev/null
++++ b/effects-5/collect.blood
+@@ -0,0 +1,59 @@
++namespace quotes
++
++/// Asks every shop for its price, at most `at_once` at a time, and gives each one `patience`.
++/// The answers are in the order of `shops`.
++pub fn collect(shops: [str], at_once: u64, patience: std.time.Duration) -> Vec<Answer>
++    needs { Shop, std.tasks.Tasks } {
++    let answers = Vec.with_capacity<Answer>(shops.len())
++    for _ in 0..shops.len() { answers.push(.TooSlow) }
++    let slots = std.sync.Mutex.new(move answers)
++    let next = std.sync.Atomic.new<u64>(0)
++    let workers = std.num.min(std.num.min(at_once, shops.len()), thread_room())
++    if workers > 0 { run_askers(workers, shops, patience, next, slots) }
++    std.sync.Mutex.into_inner(move slots)
++}
++
++/// How many questions can be open at once. A question takes two pool threads, one of them for its
++/// patience, and one that waits for a thread would use up its patience without being asked.
++/// VM fibers report 64 and need no threads.
++fn thread_room() -> u64 needs { std.tasks.Tasks } {
++    let threads = std.tasks.Tasks.carrier_limit()
++    if threads == 64 { std.u64.MAX } else { std.num.max((threads / 2).saturating_sub(8), 1) }
++}
++
++/// Runs `count` askers side by side. One `parallel_for` keeps at most 64 apart, so they are
++/// started in groups of 64.
++fn run_askers(
++    count: u64,
++    shops: [str],
++    patience: std.time.Duration,
++    next: std.sync.Atomic<u64>,
++    slots: std.sync.Mutex<Vec<Answer>>,
++) needs { Shop, std.tasks.Tasks } {
++    std.tasks.parallel_for((count + 63) / 64) { group =>
++        std.tasks.parallel_for(std.num.min(count - group * 64, 64)) { _ =>
++            ask_in_turn(shops, patience, next, slots)
++        }
++    }
++}
++
++/// Takes the next shop nobody has asked yet, until none is left.
++fn ask_in_turn(
++    shops: [str],
++    patience: std.time.Duration,
++    next: std.sync.Atomic<u64>,
++    slots: std.sync.Mutex<Vec<Answer>>,
++) needs { Shop, std.tasks.Tasks } {
++    loop {
++        let i = next.fetch_add(1, .SeqCst)
++        if i >= shops.len() { break }
++        let answer: Answer = try { with_timeout(patience) { ask(shops[i]) } } catch {
++            std.tasks.Timeout { .. } => .TooSlow
++        }
++        slots.with { mut all_answers => all_answers[i] = move answer }
++    }
++}
++
++fn ask(shop: str) -> Answer needs { Shop } {
++    try { Answer.Price { cents: Shop.price(shop)? } } catch { Closed { .. } => .Closed }
++}
+diff --git b/effects-5/collect_tests.blood b/effects-5/collect_tests.blood
+new file mode 100644
+index 0000000..f05d5fa
+--- /dev/null
++++ b/effects-5/collect_tests.blood
+@@ -0,0 +1,38 @@
++namespace quotes
++
++/// Shops are named by how long they take, in milliseconds. "closed" does not sell.
++layer Shop.Script: Shop needs { std.tasks.Tasks } {
++    fn price(shop: str) -> u64 fails { Closed } {
++        if shop == "closed" { fail Closed {} }
++        let ms = std.num.parse_u64(shop) ?? 0
++        // A cancelled shop stops here.
++        std.tasks.sleep(std.time.millis(ms.to_i64())) ?? {}
++        ms
++    }
++}
++
++test "answers in order, slow shops do not hold up others" {
++    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock, Shop.Script } {
++        let shops: Vec<str> = ["90", "10", "closed", "500", "20", "30", "40"]
++        let start = std.sys.Clock.now()
++        let got = collect(shops.view_of(), 2, std.time.millis(100))
++        let want: Vec<Answer> = [
++            .Price { cents: 90 }, .Price { cents: 10 }, .Closed, .TooSlow,
++            .Price { cents: 20 }, .Price { cents: 30 }, .Price { cents: 40 },
++        ]
++        assert got == want
++        assert std.sys.Clock.now() - start == 150000000
++    }
++}
++
++test "more than 64 at once, and no shops" {
++    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock, Shop.Script } {
++        let shops = Vec.new<str>()
++        for _ in 0..100 { shops.push("50") }
++        let start = std.sys.Clock.now()
++        assert collect(shops.view_of(), 100, std.time.millis(100)).len() == 100
++        assert std.sys.Clock.now() - start == 50000000
++        let none = Vec.new<str>()
++        assert collect(none.view_of(), 3, std.time.millis(1)).len() == 0
++    }
++}

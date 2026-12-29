@@ -1,0 +1,20 @@
+namespace post
+
+/// The address does not exist. Sending again does not help.
+pub struct Bounced { pub to: str }
+
+/// The mail server did not answer. It may do so later.
+pub struct Unavailable { pub detail: str }
+
+/// Sends one message and returns the receipt number.
+pub service Mailer {
+    fn send(to: str, body: str) -> u64 fails { Bounced, Unavailable }
+}
+
+/// Prints messages instead of sending them.
+pub layer Mailer.Console: Mailer needs { std.sys.Stdio } {
+    fn send(to: str, body: str) -> u64 fails { Bounced, Unavailable } {
+        std.sys.Stdio.write_out("to $to: $body\n") ?? {}
+        0
+    }
+}

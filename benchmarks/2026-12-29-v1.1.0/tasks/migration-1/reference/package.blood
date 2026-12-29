@@ -1,0 +1,7 @@
+Package {
+    name: "telemetry"
+    version: "0.3.0"
+    entry: "telemetry.main"
+    toolchain: "0.0.26"
+    caps: [.Stdio]
+}

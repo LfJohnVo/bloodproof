@@ -1,0 +1,17 @@
+namespace meter
+
+/// A small app to try things with.
+pub layer Hello.App: http.App {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/hello/{name}", 1)?
+        b.add(.Post, "/hello/{name}", 2)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        match req.route_id {
+            1 => http.Response.text(200, "hello ${req.param(0) ?? "you"}")
+            _ => http.Response.status(202)
+        }
+    }
+}

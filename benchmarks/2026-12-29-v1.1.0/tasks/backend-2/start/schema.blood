@@ -1,0 +1,20 @@
+namespace purse
+
+/// Creates the tables in an empty database.
+pub fn create_tables() needs { sql.Db } fails { sql.Error } {
+    sql.exec_script("
+        CREATE TABLE accounts (
+            id TEXT PRIMARY KEY,
+            points INTEGER NOT NULL
+        );
+        CREATE TABLE moves (
+            id INTEGER PRIMARY KEY,
+            sender TEXT NOT NULL REFERENCES accounts(id),
+            receiver TEXT NOT NULL REFERENCES accounts(id),
+            points INTEGER NOT NULL,
+            note TEXT NOT NULL
+        );
+        CREATE INDEX moves_sender ON moves(sender, id);
+        CREATE INDEX moves_receiver ON moves(receiver, id);
+    ")?
+}

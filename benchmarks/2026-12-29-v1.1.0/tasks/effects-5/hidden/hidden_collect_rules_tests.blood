@@ -1,0 +1,79 @@
+namespace quotes
+
+struct HiddenLoad { now: u64, peak: u64, asked: u64 }
+
+shareable service HiddenProbe {
+    fn peak() -> u64
+    fn asked() -> u64
+}
+
+/// A shop called "120" answers after 120 ms, with a price of 120. "closed" and "closed90" do not sell.
+layer HiddenStreet: Shop, HiddenProbe needs { std.tasks.Tasks } {
+    let state: std.sync.Shared<std.sync.Mutex<HiddenLoad>> = std.sync.Shared.new_mutex<HiddenLoad>(HiddenLoad { now: 0, peak: 0, asked: 0 })
+    fn price(shop: str) -> u64 fails { Closed } {
+        std.sync.Shared.with_mutex(state, { mut s =>
+            s.asked += 1
+            s.now += 1
+            if s.now > s.peak { s.peak = s.now }
+        })
+        let ms = std.text.parse_u64(std.text.strip_prefix(shop, "closed") ?? shop) ?? 0
+        std.tasks.sleep(std.time.millis(ms.to_i64())) ?? {}
+        std.sync.Shared.with_mutex(state, { mut s => s.now -= 1 })
+        if shop.starts_with("closed") { fail Closed {} }
+        ms
+    }
+    fn peak() -> u64 { std.sync.Shared.with_mutex(state, { mut s => s.peak }) }
+    fn asked() -> u64 { std.sync.Shared.with_mutex(state, { mut s => s.asked }) }
+}
+
+test "hidden: answers keep the order of the shops" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock, HiddenStreet } {
+        let t0 = std.sys.Clock.now()
+        let got = collect(["40", "10", "closed5", "30"], 4, std.time.millis(100))
+        assert got == [.Price { cents: 40 }, .Price { cents: 10 }, .Closed, .Price { cents: 30 }]
+        let took = (std.sys.Clock.now() - t0) / 1_000_000
+        assert took == 40
+        assert HiddenProbe.peak() == 4
+    }
+}
+
+test "hidden: never more than at_once" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock, HiddenStreet } {
+        let t0 = std.sys.Clock.now()
+        let got = collect(["50", "50", "50", "50", "50", "50"], 2, std.time.millis(100))
+        assert got.len() == 6
+        assert HiddenProbe.peak() == 2
+        let took = (std.sys.Clock.now() - t0) / 1_000_000
+        assert took == 150
+    }
+}
+
+test "hidden: a slow shop is given up" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock, HiddenStreet } {
+        let t0 = std.sys.Clock.now()
+        let got = collect(["20", "5000", "30", "5000"], 2, std.time.millis(100))
+        assert got == [.Price { cents: 20 }, .TooSlow, .Price { cents: 30 }, .TooSlow]
+        let took = (std.sys.Clock.now() - t0) / 1_000_000
+        // The order of asking is free: 130 or 150 when no place stays empty.
+        assert took >= 130 && took <= 150
+    }
+}
+
+test "hidden: a free place is used at once" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock, HiddenStreet } {
+        let t0 = std.sys.Clock.now()
+        let got = collect(["90", "10", "20", "closed30", "25"], 2, std.time.millis(200))
+        assert got == [.Price { cents: 90 }, .Price { cents: 10 }, .Price { cents: 20 }, .Closed, .Price { cents: 25 }]
+        let took = (std.sys.Clock.now() - t0) / 1_000_000
+        // The order of asking is free: 90 to 130 when no place stays empty, 145 in groups of two.
+        assert took >= 90 && took <= 130
+        assert HiddenProbe.asked() == 5
+    }
+}
+
+test "hidden: no shops, no answers" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock, HiddenStreet } {
+        assert collect([], 3, std.time.millis(200)).len() == 0
+        assert HiddenProbe.asked() == 0
+    }
+}

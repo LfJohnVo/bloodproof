@@ -1,0 +1,66 @@
+namespace login
+
+test "hidden: the limit locks and the pause unlocks" {
+    provide { std.sys.Clock.Test } {
+        let l = Lockout.new(3, std.time.millis(60_000))
+        assert !l.is_locked("ana")
+        l.failed("ana")
+        l.failed("ana")
+        assert !l.is_locked("ana")
+        l.failed("ana")
+        assert l.is_locked("ana")
+        assert !l.is_locked("bo")
+        std.sys.Clock.Test.advance(std.time.millis(59_999))
+        assert l.is_locked("ana")
+        std.sys.Clock.Test.advance(std.time.millis(1))
+        assert !l.is_locked("ana")
+    }
+}
+
+test "hidden: failures during a lock change nothing" {
+    provide { std.sys.Clock.Test } {
+        let l = Lockout.new(2, std.time.millis(10_000))
+        l.failed("ana")
+        l.failed("ana")
+        std.sys.Clock.Test.advance(std.time.millis(6_000))
+        l.failed("ana")
+        l.failed("ana")
+        std.sys.Clock.Test.advance(std.time.millis(4_000))
+        assert !l.is_locked("ana")
+        l.failed("ana")
+        assert !l.is_locked("ana")
+        l.failed("ana")
+        assert l.is_locked("ana")
+    }
+}
+
+test "hidden: a success clears the count and the lock" {
+    provide { std.sys.Clock.Test } {
+        let l = Lockout.new(2, std.time.millis(10_000))
+        l.failed("ana")
+        l.succeeded("ana")
+        l.failed("ana")
+        assert !l.is_locked("ana")
+        l.failed("ana")
+        l.failed("bo")
+        assert l.is_locked("ana")
+        l.succeeded("ana")
+        assert !l.is_locked("ana")
+        l.failed("bo")
+        assert l.is_locked("bo")
+    }
+}
+
+test "hidden: correcting the date does not touch a lock" {
+    provide { std.sim.SimClockStore, std.sim.SimClock } {
+        let l = Lockout.new(1, std.time.millis(30_000))
+        l.failed("ana")
+        std.sim.ClockCtrl.set_wall_skew(3_600_000_000_000)
+        assert l.is_locked("ana")
+        std.sim.ClockCtrl.set_wall_skew(-3_600_000_000_000)
+        std.sim.ClockCtrl.advance(29_000_000_000)
+        assert l.is_locked("ana")
+        std.sim.ClockCtrl.advance(1_000_000_000)
+        assert !l.is_locked("ana")
+    }
+}

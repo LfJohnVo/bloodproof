@@ -1,0 +1,40 @@
+namespace jobtrace
+
+fn hidden_step(name: str, from_ms: u64, to_ms: u64, move outcome: Outcome) -> Step {
+    Step { name: name.clone(), start_ns: from_ms * 1_000_000, end_ns: to_ms * 1_000_000, outcome: move outcome }
+}
+
+test "hidden: a failure keeps its text on the step and on the job" {
+    let spans = record("nightly", [
+        hidden_step("fetch", 0, 12, .Done),
+        hidden_step("store", 12, 15, .Failed { reason: "disk full" }),
+        hidden_step("notify", 15, 16, .Done),
+    ], 3)
+    assert report(spans) == "fetch [ok] 12ms\nstore [error: disk full] 3ms\nnotify [ok] 1ms\nnightly [error: disk full] 16ms\n"
+}
+
+test "hidden: the last failure is the one the job reports" {
+    let spans = record("sync", [
+        hidden_step("a", 0, 1, .Failed { reason: "first" }),
+        hidden_step("b", 1, 31, .TimedOut { after_ms: 30 }),
+        hidden_step("c", 31, 32, .Skipped),
+    ], 4)
+    assert report(spans) == "a [error: first] 1ms\nb [error: timed out after 30 ms] 30ms\nc [-] 1ms\nsync [error: timed out after 30 ms] 32ms\n"
+}
+
+test "hidden: a failure without a text is still a failure" {
+    let spans = record("sync", [hidden_step("a", 0, 2, .Failed { reason: "" })], 5)
+    assert report(spans) == "a [error] 2ms\nsync [error] 2ms\n"
+}
+
+test "hidden: a job that only skipped, or did nothing, is ok" {
+    assert report(record("idle", [hidden_step("a", 0, 2, .Skipped)], 6)) == "a [-] 2ms\nidle [ok] 2ms\n"
+    assert report(record("empty", [], 6)) == "empty [ok] 0ms\n"
+}
+
+test "hidden: steps hang below the root" {
+    let spans = record("nightly", [hidden_step("fetch", 0, 12, .Done)], 3)
+    assert spans.len() == 2
+    assert spans[0].parent_span_id == .Some(spans[1].context.span.span_id)
+    assert spans[1].parent_span_id is .None
+}

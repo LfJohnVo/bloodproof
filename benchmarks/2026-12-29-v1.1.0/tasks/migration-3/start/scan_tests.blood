@@ -1,0 +1,12 @@
+namespace srcscan
+
+test "one level of a small project" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/p/src")?
+        std.sys.Fs.write("/p/main.blood", [])?
+        std.sys.Fs.write("/p/notes.txt", [])?
+        std.sys.Fs.write("/p/src/a.blood", [])?
+        let got = scan(Query { root: "/p", suffix: ".blood", depth: 1 })
+        assert got == [Found { rel: "main.blood", name: "main.blood", depth: 1 }]
+    }
+}
