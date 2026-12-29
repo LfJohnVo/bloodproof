@@ -597,6 +597,9 @@ class ValidateOpenSpecTests(unittest.TestCase):
                 with self.subTest(granted=granted, jobs=jobs):
                     unsafe = workflow.replace("contents: read", granted).replace("jobs:\n", jobs)
                     self.assertEqual(vo.toolchain_jobs_with_write(unsafe), ["verify"])
+                    for quote in ('"', "'"):
+                        quoted = unsafe.replace(" permissions:", f" {quote}permissions{quote}:")
+                        self.assertEqual(vo.toolchain_jobs_with_write(quoted), ["verify"])
 
     def test_check_openspec_validates_multiple_changes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
