@@ -13,8 +13,8 @@
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-backend-api",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-backend-api",
-      "tokens": 1263,
-      "sha256": "5fa98102f4456eb1274a987c5f52cf91659a45b8b256a9a38fb6900380f170ff",
+      "tokens": 1321,
+      "sha256": "1364f841e9dd623f2fb9e6382a73ce1e805eb11c1d0c31b78efaaba5c25f9db2",
       "sig_anchors": [
         "http",
         "sql",
@@ -24,7 +24,8 @@
         "std.sys.Clock"
       ],
       "examples": [
-        "examples/observable-order-api"
+        "examples/observable-order-api",
+        "examples/json-cursor-router"
       ]
     },
     {
@@ -34,8 +35,8 @@
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-effects-architecture",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-effects-architecture",
-      "tokens": 1251,
-      "sha256": "8fd73f1f1c29f72f1cac537b8339953b92fdf4f57b137188673a7db0dfb225ea",
+      "tokens": 1309,
+      "sha256": "ef3fbe51d64556fe035ed9eb67056aba8de76f586e4b00e5fec0b91ac1dda6e2",
       "sig_anchors": [
         "std.sys.Fs",
         "std.sys.MemFs",
@@ -44,7 +45,8 @@
         "std.tasks.Tasks"
       ],
       "examples": [
-        "examples/hexagonal-ledger"
+        "examples/hexagonal-ledger",
+        "examples/middleware-layer-stack"
       ]
     },
     {
@@ -54,15 +56,16 @@
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-migration",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-migration",
-      "tokens": 1267,
-      "sha256": "8100070de900f2addb0a4266429a54044e78cba9bebc57758154740a22f8ec6b",
+      "tokens": 1319,
+      "sha256": "dea68865703453d2b5516b6e9cf7ba597bc3cf6b4f5eb629d8d18e8149327c1c",
       "sig_anchors": [
         "std.sys.Fs",
         "std.sys.MemFs",
         "std.num"
       ],
       "examples": [
-        "examples/api-upgrade-fixture"
+        "examples/api-upgrade-fixture",
+        "examples/config-kv-rewrite"
       ]
     },
     {
@@ -72,15 +75,16 @@
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-verification",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-verification",
-      "tokens": 1225,
-      "sha256": "422b1ed232aee8b17fcccc3610392e603e3e6e1610667e6d6b015f1a552a0d95",
+      "tokens": 1282,
+      "sha256": "a7675b9064293e5fe2b838b611e163ad848f3c3aafaa8ef658c4af712f091584",
       "sig_anchors": [
         "verify",
         "std.Option",
         "std.Vec"
       ],
       "examples": [
-        "examples/bounded-queue-verified"
+        "examples/bounded-queue-verified",
+        "examples/lease-lock-protocol"
       ]
     }
   ]

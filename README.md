@@ -12,10 +12,10 @@ Spec-driven, CI-verified [Agent Skills](https://agentskills.io/) for the **Blood
 <!-- BLOOD_COMPAT_MATRIX:START -->
 | Skill | Status | Verified Blood | `.blood` Examples | `SKILL.md` Budget | `.sig` Anchors |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Baseline | `v0.0.26` | 1 | 1263 / 1800 tok | 6 |
-| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Baseline | `v0.0.26` | 1 | 1251 / 1800 tok | 5 |
-| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Baseline | `v0.0.26` | 1 | 1267 / 1800 tok | 3 |
-| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Baseline | `v0.0.26` | 1 | 1225 / 1800 tok | 3 |
+| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1321 / 1800 tok | 6 |
+| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1309 / 1800 tok | 5 |
+| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1319 / 1800 tok | 3 |
+| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1282 / 1800 tok | 3 |
 
 > **Pinned baseline:** `v0.0.26` · **Last matrix sync (UTC):** `2026-12-29T01:56:26Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)
 <!-- BLOOD_COMPAT_MATRIX:END -->
@@ -86,6 +86,14 @@ All contracts live under [`openspec/project.md`](openspec/project.md):
 - [`openspec/changes/001-bootstrap-blood-skills/proposal.md`](openspec/changes/001-bootstrap-blood-skills/proposal.md) — proposal, design ADRs, and atomic task checklist.
 
 ## Local Verification
+
+Run every governance, token, drift, manifest, and unit check with one command:
+
+```bash
+python3 scripts/doctor.py
+```
+
+Or run individual checks directly:
 
 ```bash
 python3 scripts/validate-openspec.py

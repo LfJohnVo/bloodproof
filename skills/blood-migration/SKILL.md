@@ -11,7 +11,7 @@ metadata:
   verified-blood-version: "v0.0.26"
   token-budget: "1800"
   sig-anchors: "std.sys.Fs,std.sys.MemFs,std.num"
-  examples: "examples/api-upgrade-fixture"
+  examples: "examples/api-upgrade-fixture,examples/config-kv-rewrite"
 ---
 
 # Blood Migration (`v0.0.x` Upgrade Workflow)
@@ -73,3 +73,4 @@ If a symbol is missing from `std.sig` / `pkg.sig`, stop and consult the target r
 | [scripts/compare-sigs.sh](scripts/compare-sigs.sh) | Running a local diff between two Blood toolchains |
 | [examples/api-upgrade-fixture/package.blood](examples/api-upgrade-fixture/package.blood) | Checking minimal post-migration manifest |
 | [examples/api-upgrade-fixture/migration_tests.blood](examples/api-upgrade-fixture/migration_tests.blood) | Inspecting the full executable migration fixture |
+| [examples/config-kv-rewrite/kv_rewrite_tests.blood](examples/config-kv-rewrite/kv_rewrite_tests.blood) | Migrating line-oriented `key=value` config parsing |

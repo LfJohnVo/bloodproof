@@ -1,0 +1,42 @@
+/// Forwarding middleware stack demonstrating left-to-right layer composition
+/// (`Base` -> `Audit` -> `Strict`) inside a single flat `provide { ... }`.
+namespace middleware_layer_stack
+
+pub service Quota {
+    fn allowed(user: str) -> bool;
+}
+
+pub layer Quota.Base: Quota {
+    fn allowed(user: str) -> bool {
+        user != "blocked"
+    }
+}
+
+pub layer Quota.Audit: Quota needs { Quota, std.sys.Stdio } {
+    fn allowed(user: str) -> bool {
+        let ok = Quota.allowed(user)
+        let _ = try std.sys.Stdio.write_out("$user=$ok\n")
+        ok
+    }
+    ..
+}
+
+pub layer Quota.Strict: Quota needs { Quota } {
+    fn allowed(user: str) -> bool {
+        if user.is_empty() {
+            return false
+        }
+        Quota.allowed(user)
+    }
+    ..
+}
+
+test "flat provide chains forwarding middleware layers left to right" {
+    provide { std.sys.Stdio.Capture, Quota.Base, Quota.Audit, Quota.Strict } {
+        assert Quota.allowed("alice")
+        assert !Quota.allowed("blocked")
+        assert !Quota.allowed("")
+        // Strict short-circuits empty user before Audit runs.
+        assert std.sys.Stdio.Capture.stdout_text()? == "alice=true\nblocked=false\n"
+    }
+}

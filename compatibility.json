@@ -9,32 +9,32 @@
     "blood-backend-api": {
       "status": "verified-baseline",
       "verified_version": "v0.0.26",
-      "examples": 1,
-      "tokens": 1263,
+      "examples": 2,
+      "tokens": 1321,
       "token_budget": 1800,
       "sig_anchors": 6
     },
     "blood-effects-architecture": {
       "status": "verified-baseline",
       "verified_version": "v0.0.26",
-      "examples": 1,
-      "tokens": 1251,
+      "examples": 2,
+      "tokens": 1309,
       "token_budget": 1800,
       "sig_anchors": 5
     },
     "blood-migration": {
       "status": "verified-baseline",
       "verified_version": "v0.0.26",
-      "examples": 1,
-      "tokens": 1267,
+      "examples": 2,
+      "tokens": 1319,
       "token_budget": 1800,
       "sig_anchors": 3
     },
     "blood-verification": {
       "status": "verified-baseline",
       "verified_version": "v0.0.26",
-      "examples": 1,
-      "tokens": 1225,
+      "examples": 2,
+      "tokens": 1282,
       "token_budget": 1800,
       "sig_anchors": 3
     }

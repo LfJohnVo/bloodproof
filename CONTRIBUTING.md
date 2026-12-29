@@ -10,6 +10,7 @@ Thank you for contributing to `https://github.com/LfJohnVo/type-o`.
 4. **Author or update `SKILL.md`** keeping frontmatter `<= 80` tokens, body `<= 1,500` tokens target (`1,800` hard cap, `220` lines), and deep detail inside `references/*.md`.
 5. **Regenerate metadata** with `python3 scripts/update-compat-matrix.py`.
 6. **Run local checks** before opening your PR:
+   - `python3 scripts/doctor.py` (runs all checks below in one command)
    - `python3 scripts/validate-openspec.py`
    - `python3 scripts/validate-skills.py --check-tokens --check-structure`
    - `python3 scripts/sig-diff.py --self-test`

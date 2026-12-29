@@ -11,7 +11,7 @@ metadata:
   verified-blood-version: "v0.0.26"
   token-budget: "1800"
   sig-anchors: "http,sql,pg,otel,std.json,std.sys.Clock"
-  examples: "examples/observable-order-api"
+  examples: "examples/observable-order-api,examples/json-cursor-router"
 ---
 
 # Blood Backend API (`http`, `sql`, `pg`, `otel` & `std.json`)
@@ -76,3 +76,4 @@ Inspect `package.blood` to ensure network and FFI flags stay minimal and explici
 | [references/otel-instrumentation.md](references/otel-instrumentation.md) | Configuring `pkg/otel` / `otel.http` / `otel.grpc` telemetry layers |
 | [examples/observable-order-api/package.blood](examples/observable-order-api/package.blood) | Checking zero-daemon API example manifest |
 | [examples/observable-order-api/order_api_tests.blood](examples/observable-order-api/order_api_tests.blood) | Inspecting the full `@derive(std.Json)` + forwarding layer test suite |
+| [examples/json-cursor-router/cursor_router_tests.blood](examples/json-cursor-router/cursor_router_tests.blood) | Zero-copy `std.json.Cursor` request dispatcher & error mapping |

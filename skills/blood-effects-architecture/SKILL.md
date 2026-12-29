@@ -11,7 +11,7 @@ metadata:
   verified-blood-version: "v0.0.26"
   token-budget: "1800"
   sig-anchors: "std.sys.Fs,std.sys.MemFs,std.sys.Clock,std.sys.Stdio,std.tasks.Tasks"
-  examples: "examples/hexagonal-ledger"
+  examples: "examples/hexagonal-ledger,examples/middleware-layer-stack"
 ---
 
 # Blood Effects Architecture
@@ -71,3 +71,4 @@ Inspect `package.blood` after every dependency change to confirm no unexpected h
 | [references/deterministic-test-harnesses.md](references/deterministic-test-harnesses.md) | Combining `MemFs`, `Clock.Test`, and `Tasks.Deterministic` |
 | [examples/hexagonal-ledger/package.blood](examples/hexagonal-ledger/package.blood) | Checking minimal capability declarations for a layered package |
 | [examples/hexagonal-ledger/ledger_tests.blood](examples/hexagonal-ledger/ledger_tests.blood) | Inspecting pure core + isolated `MemFs` / `AuditSink` adapter tests |
+| [examples/middleware-layer-stack/middleware_tests.blood](examples/middleware-layer-stack/middleware_tests.blood) | Composing forwarding middleware stacks in a flat `provide` |

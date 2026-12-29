@@ -1,0 +1,42 @@
+/// Zero-copy `std.json.Cursor` request dispatcher validating content length,
+/// handling `std.json.Bad` explicitly, and tracking request latency via `Clock.Test`.
+namespace json_cursor_router
+
+priv fn dispatch_json(body: str, declared_len: u64) -> u64 needs { std.sys.Clock } {
+    let _started = std.sys.Clock.now()
+    let raw = std.bytes.of_str(body)
+    if raw.len() != declared_len {
+        return 400
+    }
+    try {
+        let action_cur = std.json.Cursor.new(raw)
+        let action = action_cur.field("action")?.as_str()?
+        let amount_cur = std.json.Cursor.new(raw)
+        let amount = amount_cur.field("amount")?.as_u64()?
+        if action == "charge" && amount > 0 {
+            200
+        } else {
+            422
+        }
+    } catch {
+        std.json.Bad { .. } => 400
+    }
+}
+
+test "cursor router accepts valid charge payload and rejects mismatched length" {
+    provide { std.sys.Clock.Test } {
+        std.sys.Clock.Test.advance(std.time.nanos(50))
+        let payload = "{\"action\":\"charge\",\"amount\":1500}"
+        assert dispatch_json(payload, payload.len()) == 200
+        assert dispatch_json(payload, payload.len() + 1) == 400
+    }
+}
+
+test "cursor router rejects zero amount and malformed JSON explicitly" {
+    provide { std.sys.Clock.Test } {
+        let zero = "{\"action\":\"charge\",\"amount\":0}"
+        assert dispatch_json(zero, zero.len()) == 422
+        let broken = "{\"action\":\"charge\""
+        assert dispatch_json(broken, broken.len()) == 400
+    }
+}

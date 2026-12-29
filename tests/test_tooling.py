@@ -25,6 +25,7 @@ vs = load_module("validate_skills_test_mod", SCRIPTS_DIR / "validate-skills.py")
 sd = load_module("sig_diff_test_mod", SCRIPTS_DIR / "sig-diff.py")
 ucm = load_module("update_compat_matrix_test_mod", SCRIPTS_DIR / "update-compat-matrix.py")
 vo = load_module("validate_openspec_test_mod", SCRIPTS_DIR / "validate-openspec.py")
+doc = load_module("doctor_test_mod", SCRIPTS_DIR / "doctor.py")
 
 
 class ValidateSkillsTests(unittest.TestCase):
@@ -212,6 +213,60 @@ class ValidateOpenSpecTests(unittest.TestCase):
             joined = "\n".join(errors)
             self.assertIn("permissions: {}", joined)
             self.assertIn("not pinned to a 40-char commit SHA", joined)
+
+    def test_check_openspec_validates_multiple_changes(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "BLOOD_VERSION").write_text("v0.0.26\n", encoding="utf-8")
+            (root / "openspec" / "changes" / "002-incomplete").mkdir(parents=True)
+            (root / "openspec" / "project.md").write_text(
+                "LfJohnVo/type-o https://github.com/LfJohnVo/type-o v0.0.26\n",
+                encoding="utf-8",
+            )
+            orig_root = vo.ROOT
+            try:
+                vo.ROOT = root
+                errors: list[str] = []
+                vo.check_openspec(errors)
+            finally:
+                vo.ROOT = orig_root
+            joined = "\n".join(errors)
+            self.assertIn("002-incomplete", joined)
+            self.assertIn("proposal.md", joined)
+
+
+class DriftIntegrationTests(unittest.TestCase):
+    def test_sig_diff_feeds_compat_matrix_red_badge(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            prev_dir = Path(tmp) / "prev"
+            next_dir = Path(tmp) / "next"
+            prev_dir.mkdir()
+            next_dir.mkdir()
+            (prev_dir / "std.sig").write_text("pub fn std.sys.Fs() -> ()\n", encoding="utf-8")
+            (prev_dir / "pkg.sig").write_text("pub mod verify\n", encoding="utf-8")
+            (next_dir / "std.sig").write_text("pub fn std.sys.Fs() -> ()\n", encoding="utf-8")
+            (next_dir / "pkg.sig").write_text("", encoding="utf-8")
+
+            report = sd.compute_diff(prev_dir, next_dir, "v0.0.26", "v0.0.27")
+            self.assertIn("blood-verification", report["impacted_skills"])
+
+            results_path = Path(tmp) / "results.json"
+            results_path.write_text(
+                '{"std_sig_sha256": "abc123", "pkg_sig_sha256": "def456", '
+                '"skills": {"blood-verification": {"status": "fail", "examples": 2}}}',
+                encoding="utf-8",
+            )
+            compat, badge, _, _ = ucm.build_artifacts("v0.0.27", results_path, None, touch_timestamp=False)
+            self.assertEqual(compat["std_sig_sha256"], "abc123")
+            self.assertEqual(compat["pkg_sig_sha256"], "def456")
+            self.assertEqual(badge["color"], "red")
+            self.assertEqual(compat["skills"]["blood-verification"]["status"], "fail")
+
+    def test_doctor_checks_point_to_existing_scripts(self) -> None:
+        self.assertGreaterEqual(len(doc.CHECKS), 5)
+        for _, cmd in doc.CHECKS:
+            if cmd[1].startswith("scripts/"):
+                self.assertTrue((ROOT / cmd[1]).is_file(), f"Missing script referenced by doctor.py: {cmd[1]}")
 
 
 if __name__ == "__main__":

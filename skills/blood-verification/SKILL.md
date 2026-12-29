@@ -11,7 +11,7 @@ metadata:
   verified-blood-version: "v0.0.26"
   token-budget: "1800"
   sig-anchors: "verify,std.Option,std.Vec"
-  examples: "examples/bounded-queue-verified"
+  examples: "examples/bounded-queue-verified,examples/lease-lock-protocol"
 ---
 
 # Blood Verification (`pkg/verify`, `std.Tape`, `where` & Contracts)
@@ -72,3 +72,4 @@ Inspect every reported counterexample and fix the transition or invariant guard 
 | [references/anti-shortcut-guardrails.md](references/anti-shortcut-guardrails.md) | Reviewing agent PRs for weakened `where` clauses or tests |
 | [examples/bounded-queue-verified/package.blood](examples/bounded-queue-verified/package.blood) | Checking zero-capability verification package manifest |
 | [examples/bounded-queue-verified/queue_verify_tests.blood](examples/bounded-queue-verified/queue_verify_tests.blood) | Inspecting the full refinement + contract + model-check example |
+| [examples/lease-lock-protocol/lease_lock_tests.blood](examples/lease-lock-protocol/lease_lock_tests.blood) | Exhaustive mutex lease model with `@budget(max_heap_allocs: 0)` |
