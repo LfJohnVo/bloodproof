@@ -52,7 +52,7 @@ When any skill fails signature validation or example execution against a candida
 
 - The workflow MUST create or update a **single** open Issue labeled `blood-drift` and `breaking-change` (no duplicate daily spam) containing the summarized `.sig` diff, impacted skills, compiler logs, and a copy-ready prompt for invoking `blood-migration`.
 - The workflow SHOULD also maintain a Draft PR on branch `chore/blood-drift-<tag>` with the diagnostic report attached.
-- When the candidate cannot be installed, compared, or tested to the end, the workflow MUST report it in the same Issue, with the setup log if there is one. It MUST say that the result is unknown, and MUST NOT leave the `breaking-change` label on the Issue.
+- When the candidate cannot be installed, compared, or tested to the end, or an example's packages cannot be fetched, the workflow MUST report it in the same Issue, with the setup log if there is one. It MUST say that the result is unknown, and MUST NOT leave the `breaking-change` label on the Issue.
 - An unfinished run MUST NOT replace what an earlier run reported for the same version.
 - The workflow MUST NOT edit or close an Issue that it did not open, even when it has the same labels, nor a PR from a fork whose branch has the same name.
 

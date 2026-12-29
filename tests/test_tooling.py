@@ -615,13 +615,24 @@ class ShellScriptTests(unittest.TestCase):
         )
         return proc.returncode, proc.stdout, calls.read_text(encoding="utf-8").splitlines()
 
-    def run_examples(self, *args: str, lock: bool, failing: str = "") -> tuple[int, list[str], str]:
-        """Run one example through a stub `blood`: exit code, commands it received, recorded status."""
+    def run_examples(
+        self, *args: str, lock: bool, failing: tuple[str, ...] = (), examples: str = "examples/basic"
+    ) -> tuple[int, list[str], str]:
+        """Run `examples` through a stub `blood`: exit code, commands it received, recorded status.
+
+        `lock` gives `examples/basic` a package.lock.
+        """
         root = self.workspace()
-        make_skill(root / "skills", **({"examples/basic/package.lock": "Lock {}\n"} if lock else {}))
+        files = {"examples/plain/package.blood": 'Package { name: "plain", caps: [] }\n'}
+        if lock:
+            files["examples/basic/package.lock"] = "Lock {}\n"
+        skill_md = make_skill(root / "skills", **files) / "SKILL.md"
+        declared = skill_md.read_text(encoding="utf-8").replace('"examples/basic"', f'"{examples}"')
+        skill_md.write_text(declared, encoding="utf-8")
         (root / "scripts").mkdir()
         shutil.copy(SCRIPTS_DIR / "validate-skills.py", root / "scripts")
-        blood = f'[ "$1" = "--version" ] && exec echo "blood 0.0.26"\necho "$*" >> "$CALLS"\n[ "$*" != "{failing}" ]'
+        fail = "".join(f'[ "$*" != "{command}" ] || exit 2\n' for command in failing)
+        blood = f'[ "$1" = "--version" ] && exec echo "blood 0.0.26"\necho "$*" >> "$CALLS"\n{fail}exit 0'
         rc, _, calls = self.run_script(root, "scripts/run-blood-examples.sh", "--results", "out.json", *args, blood=blood)
         results = json.loads((root / "out.json").read_text(encoding="utf-8"))
         return rc, calls, results["skills"]["tiny-demo"]["status"]
@@ -638,8 +649,19 @@ class ShellScriptTests(unittest.TestCase):
                 self.assertEqual(self.run_examples(*args, lock=lock), (0, expected, "pass"))
 
     def test_example_runner_reports_the_first_failing_step(self) -> None:
-        self.assertEqual(self.run_examples(lock=True, failing="pkg fetch"), (1, ["pkg fetch"], "fail"))
-        self.assertEqual(self.run_examples(lock=False, failing="lint"), (1, ["check", "lint"], "fail"))
+        checks = ["check", "lint", "test"]
+        for number, step in enumerate(checks, start=1):
+            with self.subTest(step=step):
+                self.assertEqual(self.run_examples(lock=False, failing=(step,)), (1, checks[:number], "fail"))
+
+    def test_example_runner_tells_missing_packages_from_a_failed_check(self) -> None:
+        self.assertEqual(self.run_examples(lock=True, failing=("pkg fetch",)), (2, ["pkg fetch"], "fail"))
+        update = self.run_examples("--update-locks", lock=True, failing=("pkg update",))
+        self.assertEqual(update, (2, ["pkg update"], "fail"))
+        for examples in ("examples/basic, examples/plain", "examples/plain, examples/basic"):
+            with self.subTest(examples=examples):
+                rc, calls, status = self.run_examples(lock=True, failing=("pkg fetch", "check"), examples=examples)
+                self.assertEqual((rc, sorted(calls), status), (1, ["check", "pkg fetch"], "fail"))
 
     def install(self, published: tuple[str, ...], tampered: bool = False) -> tuple[int, str, list[str]]:
         """Install a made-up release that a stub `curl` serves; its `blood` logs every execution."""
@@ -710,14 +732,20 @@ class ShellScriptTests(unittest.TestCase):
         (root / "next" / "std.sig").unlink()
         self.assertEqual(self.run_script(root, script, "previous release", "next")[0], 1)
 
-    def run_drift_step(self, name: str, gh: str, git: str = "", **env: str) -> tuple[int, str, list[str], Path]:
+    def run_drift_step(
+        self, name: str, gh: str = "", git: str = "", scripts: dict[str, str] | None = None, **env: str
+    ) -> tuple[int, str, list[str], Path]:
         """Run the drift workflow step whose name starts with `name`, on stubs of `gh` and `git`.
 
+        `scripts` stand in for the repository scripts that the step runs.
         Returns its exit code, its output, the commands it sent to the stubs, and its folder.
         """
         steps = dict(re.findall(r"- name: (\w+).*\n(?: {8}.*\n)*? {8}run: \|\n((?: {10}.*\n|\n)+)", DRIFT_WATCH))
         root = self.workspace()
         (root / "BLOOD_VERSION").write_text("v0.0.26\n", encoding="utf-8")
+        (root / "scripts").mkdir()
+        for script, body in (scripts or {}).items():
+            (root / "scripts" / script).write_text(body, encoding="utf-8")
         env = {"GITHUB_OUTPUT": "outputs", "GITHUB_STEP_SUMMARY": "summary", **env}
         exports = "".join(f"export {key}={shlex.quote(value)}\n" for key, value in env.items())
         (root / "step.sh").write_text(f"set -e\n{exports}{steps[name]}", encoding="utf-8")
@@ -743,6 +771,16 @@ class ShellScriptTests(unittest.TestCase):
         self.assertEqual(rc, 0, output)
         body = root / "issue-body.md"
         return calls, body.read_text(encoding="utf-8") if body.is_file() else ""
+
+    def test_drift_watch_needs_a_failed_check_to_call_a_release_broken(self) -> None:
+        for anchors, examples, status in ((0, 0, "pass"), (1, 0, "fail"), (0, 1, "fail"), (1, 2, "fail"), (0, 2, "")):
+            with self.subTest(anchors=anchors, examples=examples):
+                scripts = {"validate-skills.py": f"raise SystemExit({anchors})", "run-blood-examples.sh": f"exit {examples}"}
+                rc, output, _, root = self.run_drift_step("Validate", scripts=scripts, RUNNER_TEMP="tmp")
+                self.assertEqual(rc == 0, status == "pass", output)
+                outputs = root / "outputs"
+                written = outputs.read_text(encoding="utf-8") if outputs.is_file() else ""
+                self.assertEqual(written, f"status={status}\n" if status else "")
 
     def test_unfinished_drift_run_is_reported_without_calling_the_release_broken(self) -> None:
         title = "--title [blood-drift] Could not verify Blood v0.0.27"

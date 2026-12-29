@@ -7,6 +7,8 @@ set -euo pipefail
 # Usage: bash scripts/run-blood-examples.sh [--results verification-results.json] [--update-locks]
 #   --update-locks  Re-resolve each package.lock for the installed Blood version first.
 #                   A lock written by another Blood version does not compile.
+# Exit status: 1 when an example fails a check, 2 when the only problem is that the
+# packages of an example could not be fetched, so nobody knows whether it works.
 
 RESULTS_PATH="verification-results.json"
 UPDATE_LOCKS="false"
@@ -72,16 +74,16 @@ if [ -z "${BLOOD_SIG_DIR:-}" ] && [ ! -d "$SIG_DIR" ]; then
   SIG_DIR="$HOME/.blood/share/skill"
 fi
 
-# Runs in a subshell. `set -e` is off inside an `if !` condition, so every step reports itself.
+# Runs in a subshell. `set -e` is off on the left of `||`, so every step reports itself.
 verify_example() {
   cd "$1" || return 1
   if [ -f package.lock ]; then
     if [ "$UPDATE_LOCKS" = "true" ]; then
-      blood pkg update || return 1
+      blood pkg update || return 2
     fi
-    blood pkg fetch || return 1
+    blood pkg fetch || return 2
   fi
-  blood check && blood lint && blood test
+  { blood check && blood lint && blood test; } || return 1
 }
 
 BLOOD_VER="$(blood --version | head -n1)"
@@ -99,9 +101,11 @@ while IFS=$'\t' read -r SKILL_NAME EX_DIR; do
   LOG_FILE="$(mktemp)"
 
   echo "==> Verifying ${SKILL_NAME}/${EX_NAME}"
-  if ! (verify_example "$EX_DIR") >"$LOG_FILE" 2>&1; then
+  RC=0
+  (verify_example "$EX_DIR") >"$LOG_FILE" 2>&1 || RC=$?
+  if [ "$RC" -ne 0 ]; then
     STATUS="fail"
-    OVERALL_RC=1
+    [ "$OVERALL_RC" -eq 1 ] || OVERALL_RC="$RC" # a failed check outweighs missing packages
   fi
   cat "$LOG_FILE"
   END_TS="$(date +%s)"

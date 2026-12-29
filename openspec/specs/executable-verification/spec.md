@@ -32,7 +32,7 @@ All CI example packages MUST run cleanly on `ubuntu-24.04` x86-64 runners withou
 - Filesystem, clock, stdio, and task side effects MUST be isolated with deterministic providers (`std.sys.MemFs`, `std.sys.Clock.Test`, `Tasks.Deterministic`).
 - HTTP and DB examples MUST use in-process or loopback testing (`http.Call.Loopback`, in-memory adapters) with zero external daemon requirements.
 - First-party packages MAY be downloaded with `blood pkg fetch` before the checks. Only packages pinned in a committed `package.lock` qualify.
-- `scripts/run-blood-examples.sh` MUST run `blood check`, `blood lint`, and `blood test` for every example package and emit a JSON summary report.
+- `scripts/run-blood-examples.sh` MUST run `blood check`, `blood lint`, and `blood test` for every example package and emit a JSON summary report. It MUST exit with status 2, not 1, when the only problem is that packages could not be fetched.
 
 #### Scenario: Passing example emits green verification result
 

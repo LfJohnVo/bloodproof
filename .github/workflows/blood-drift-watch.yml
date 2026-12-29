@@ -122,10 +122,13 @@ jobs:
           TEST_RC=$?
           if [ "$ANCHOR_RC" -eq 0 ] && [ "$TEST_RC" -eq 0 ]; then
             echo "status=pass" >> "$GITHUB_OUTPUT"
-          else
-            echo "status=fail" >> "$GITHUB_OUTPUT"
-            exit 1
+            exit 0
           fi
+          # 2: the packages of an example could not be fetched. No status means an unknown result.
+          if [ "$ANCHOR_RC" -ne 0 ] || [ "$TEST_RC" -ne 2 ]; then
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+          fi
+          exit 1
 
       - name: Upload drift artifacts
         if: always()
@@ -225,7 +228,7 @@ jobs:
           STATUS: ${{ needs.verify.outputs.status }}
         run: |
           BRANCH="chore/blood-drift-${NEXT_VER}"
-          # STATUS is empty when `verify` stopped before the tests finished.
+          # STATUS is empty when `verify` could not finish every check.
           if [ "$STATUS" = "fail" ]; then
             TITLE="[blood-drift] Breaking drift detected on Blood ${NEXT_VER}"
             LABELS="blood-drift,breaking-change"
@@ -260,7 +263,7 @@ jobs:
             echo "\`main\` remains pinned to \`${PREV_VER}\` until all invariants and examples pass on \`${NEXT_VER}\`. See the [workflow run](${RUN_URL})."
             echo ""
             if [ "$STATUS" != "fail" ]; then
-              echo "**Unknown result.** The run stopped before the tests finished, so it can't tell whether the skills work on \`${NEXT_VER}\`. If a log below shows a network error, run the workflow again. If not, the release changed its packaging or the format of its signature files, or an example never ends on it."
+              echo "**Unknown result.** This run could not finish every check, so it can't tell whether the skills work on \`${NEXT_VER}\`. If a log below shows a network error, run the workflow again. If not, the release changed its packaging, its packages, or the format of its signature files, or an example never ends on it."
               echo ""
               show_log "Setup Log" setup.log 4000
             fi
