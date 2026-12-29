@@ -13,6 +13,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import time
 import unittest
 import zipfile
 from pathlib import Path
@@ -197,6 +198,16 @@ class ValidateSkillsTests(unittest.TestCase):
         ):
             with self.subTest(code=code):
                 self.assertEqual(skill_errors(body=f"```blood\n{code}\n```\n", **files) == "", accepted)
+
+    def test_blood_snippet_of_repeated_lines_is_checked_quickly(self) -> None:
+        line = "assert size == 3"
+        files = {"examples/basic/basic_tests.blood": 'test "ok" {\n    let size = 3\n' + f"    {line}\n\n" * 40 + "}\n"}
+        for last, accepted in ((line, True), ("assert size == 4", False)):
+            with self.subTest(last=last):
+                start = time.monotonic()
+                errors = skill_errors(body="```blood\n" + f"{line}\n\n" * 8 + f"{last}\n```\n", **files)
+                self.assertLess(time.monotonic() - start, 5)
+                self.assertEqual(errors == "", accepted)
 
     def test_estimate_tokens_scales_with_length(self) -> None:
         short = vs.estimate_tokens("hello world")

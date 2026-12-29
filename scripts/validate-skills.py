@@ -216,6 +216,17 @@ def strip_indentation(code: str) -> str:
     return "\n".join(line.strip() for line in code.splitlines())
 
 
+def is_excerpt(parts: list[str], source: str) -> bool:
+    """Whether the whole lines of every part are in `source`, in this order."""
+    source, position = f"\n{source}\n", 0
+    for part in parts:
+        position = source.find(f"\n{part}\n", position)
+        if position < 0:
+            return False
+        position += len(part) + 1  # the line break after this part may start the next one
+    return True
+
+
 def check_blood_snippets(md_path: Path, text: str, example_dirs: list[Path], errors: list[str]) -> None:
     """Require every ```blood block to be copied from one example file that CI compiles.
 
@@ -230,8 +241,7 @@ def check_blood_snippets(md_path: Path, text: str, example_dirs: list[Path], err
         errors.append(f"{display_path(md_path)}: start this Blood fence on a line of its own, not in a quote: {fence.strip()}")
     for block in BLOOD_FENCE_RE.finditer(text):
         parts = re.split(r"\n{2,}", strip_indentation(block["code"]).strip("\n"))
-        excerpt = ".*".join(f"^{re.escape(part)}$" for part in parts)
-        if not any(re.search(excerpt, source, re.DOTALL | re.MULTILINE) for source in sources):
+        if not any(is_excerpt(parts, source) for source in sources):
             code = " ".join(block["code"].split())
             errors.append(f"{display_path(md_path)}: Blood snippet is not an excerpt of one example file: {code[:120]}")
 
