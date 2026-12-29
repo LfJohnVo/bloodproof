@@ -132,6 +132,24 @@ def check_placeholders(errors: list[str]) -> None:
                 errors.append(f"Unresolved placeholder '{marker}' found in {path.relative_to(ROOT)}")
 
 
+# A `permissions` mapping with everything nested in it, or the `permission-…` input of an action.
+# Comments and blank lines don't end the mapping.
+PERMISSIONS_RE = re.compile(r"^( +)permission.*(?:\n(?:\1 +.*|[ \t]*(?:#.*)?$))*", re.MULTILINE)
+WRITE_RE = re.compile(r""":\s*(["']?)write\1\s*(?:[,}#]|$)""", re.MULTILINE)
+
+
+def toolchain_jobs_with_write(text: str) -> list[str]:
+    """Jobs that run a downloaded Blood toolchain while holding a write permission."""
+    end = r"[ \t]*(?:#.*)?$"  # a YAML key may carry a comment
+    all_jobs = re.split(rf"^jobs:{end}", text, maxsplit=1, flags=re.MULTILINE)[-1]
+    jobs = re.split(rf"^  (?=[\w-]+:{end})", all_jobs, flags=re.MULTILINE)
+    return [
+        job.partition(":")[0]
+        for job in jobs
+        if "install-blood-ci.sh" in job and any(WRITE_RE.search(block.group()) for block in PERMISSIONS_RE.finditer(job))
+    ]
+
+
 def check_workflows(errors: list[str]) -> None:
     wf_dir = ROOT / ".github" / "workflows"
     if not wf_dir.is_dir():
@@ -149,6 +167,8 @@ def check_workflows(errors: list[str]) -> None:
             errors.append(f"{rel} must declare top-level 'permissions: {{}}'.")
         if "write-all" in text:
             errors.append(f"{rel} must not use 'write-all' permissions.")
+        for job in toolchain_jobs_with_write(text):
+            errors.append(f"{rel}: job '{job}' runs a downloaded toolchain, so it must not hold a write permission.")
         for lineno, line in enumerate(text.splitlines(), start=1):
             match = PINNED_USES_RE.match(line)
             if not match:

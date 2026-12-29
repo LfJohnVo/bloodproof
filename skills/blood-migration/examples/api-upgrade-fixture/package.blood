@@ -1,3 +1,4 @@
 Package {
     name: "api_upgrade_fixture"
+    caps: []
 }

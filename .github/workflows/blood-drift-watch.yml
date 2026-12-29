@@ -25,6 +25,7 @@ jobs:
   check-upstream:
     name: Detect anomalyco/blood Release
     runs-on: ubuntu-24.04
+    timeout-minutes: 5
     permissions:
       contents: read
     outputs:
@@ -45,11 +46,12 @@ jobs:
           INPUT_FORCE: ${{ inputs.force_run }}
         run: |
           CURRENT="$(tr -d '[:space:]' < BLOOD_VERSION)"
+          RELEASE="latest"
           if [ -n "$INPUT_TARGET" ]; then
-            LATEST="$INPUT_TARGET"
-          else
-            LATEST="$(gh api repos/anomalyco/blood/releases/latest --jq '.tag_name')"
+            RELEASE="tags/${INPUT_TARGET}"
           fi
+          # A tag that doesn't exist stops the run here, so nothing gets reported about it.
+          LATEST="$(gh api "repos/anomalyco/blood/releases/${RELEASE}" --jq '.tag_name')"
           echo "current_version=${CURRENT}" >> "$GITHUB_OUTPUT"
           echo "latest_version=${LATEST}" >> "$GITHUB_OUTPUT"
           if [ "$LATEST" != "$CURRENT" ] || [ "$INPUT_FORCE" = "true" ]; then
@@ -59,47 +61,43 @@ jobs:
             echo "No upstream drift detected (${CURRENT})." >> "$GITHUB_STEP_SUMMARY"
           fi
 
-  verify-and-report:
-    name: Diff .sig, Test Examples & Update Matrix
+  # Runs a compiler nobody here has reviewed yet, so this job holds no write token.
+  verify:
+    name: Diff .sig & Test Examples
     needs: check-upstream
     if: needs.check-upstream.outputs.should_run == 'true'
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     permissions:
-      contents: write
-      pull-requests: write
-      issues: write
+      contents: read
+    outputs:
+      status: ${{ steps.verify.outputs.status }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          fetch-depth: 0
+          persist-credentials: false
 
       - name: Install baseline and candidate Blood toolchains
+        shell: bash # adds pipefail, so `tee` can't hide a failure
+        timeout-minutes: 10
         env:
           PREV_VER: ${{ needs.check-upstream.outputs.current_version }}
           NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          bash scripts/install-blood-ci.sh "$PREV_VER" "$RUNNER_TEMP/blood-prev"
-          bash scripts/install-blood-ci.sh "$NEXT_VER" "$RUNNER_TEMP/blood-next"
+          {
+            bash scripts/install-blood-ci.sh "$PREV_VER" "$RUNNER_TEMP/blood-prev"
+            bash scripts/install-blood-ci.sh "$NEXT_VER" "$RUNNER_TEMP/blood-next"
+          } 2>&1 | tee setup.log
           echo "$RUNNER_TEMP/blood-next" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/blood-next/bin" >> "$GITHUB_PATH"
-          if [ -x "$RUNNER_TEMP/blood-prev/blood" ]; then
-            echo "BLOOD_PREV_BIN=$RUNNER_TEMP/blood-prev/blood" >> "$GITHUB_ENV"
-          else
-            echo "BLOOD_PREV_BIN=$RUNNER_TEMP/blood-prev/bin/blood" >> "$GITHUB_ENV"
-          fi
-          if [ -x "$RUNNER_TEMP/blood-next/blood" ]; then
-            echo "BLOOD_NEXT_BIN=$RUNNER_TEMP/blood-next/blood" >> "$GITHUB_ENV"
-          else
-            echo "BLOOD_NEXT_BIN=$RUNNER_TEMP/blood-next/bin/blood" >> "$GITHUB_ENV"
-          fi
           if ! grep -qw avx2 /proc/cpuinfo || ! grep -qw bmi2 /proc/cpuinfo; then
             echo "BLOOD_CPU=generic" >> "$GITHUB_ENV"
           fi
 
       - name: Compute std.sig / pkg.sig diff and impacted skills
-        id: sigdiff
+        shell: bash
         env:
           PREV_VER: ${{ needs.check-upstream.outputs.current_version }}
           NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
@@ -109,26 +107,28 @@ jobs:
             --next "$RUNNER_TEMP/blood-next/share/skill" \
             --prev-version "$PREV_VER" \
             --next-version "$NEXT_VER" \
-            --prev-blood-bin "$BLOOD_PREV_BIN" \
-            --next-blood-bin "$BLOOD_NEXT_BIN" \
             --json-out drift-report.json \
-            --md-out drift-report.md
+            --md-out drift-report.md 2>&1 | tee -a setup.log
 
-      - name: Validate sig-anchors and run all .blood examples
+      - name: Validate cited symbols and run all .blood examples
         id: verify
         continue-on-error: true
+        timeout-minutes: 30 # a compiler or a test that hangs must not cancel the job
         run: |
           set +e
           python3 scripts/validate-skills.py --sig-dir "$RUNNER_TEMP/blood-next/share/skill" > anchor-check.log 2>&1
           ANCHOR_RC=$?
-          BLOOD_SIG_DIR="$RUNNER_TEMP/blood-next/share/skill" bash scripts/run-blood-examples.sh --results verification-results.json > examples-check.log 2>&1
+          BLOOD_SIG_DIR="$RUNNER_TEMP/blood-next/share/skill" bash scripts/run-blood-examples.sh --update-locks --results verification-results.json > examples-check.log 2>&1
           TEST_RC=$?
           if [ "$ANCHOR_RC" -eq 0 ] && [ "$TEST_RC" -eq 0 ]; then
             echo "status=pass" >> "$GITHUB_OUTPUT"
-          else
-            echo "status=fail" >> "$GITHUB_OUTPUT"
-            exit 1
+            exit 0
           fi
+          # 2: the packages of an example could not be fetched. No status means an unknown result.
+          if [ "$ANCHOR_RC" -ne 0 ] || [ "$TEST_RC" -ne 2 ]; then
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+          fi
+          exit 1
 
       - name: Upload drift artifacts
         if: always()
@@ -139,90 +139,155 @@ jobs:
             drift-report.json
             drift-report.md
             verification-results.json
+            setup.log
             anchor-check.log
             examples-check.log
+            skills/*/examples/*/package.lock
           retention-days: 30
 
+  # Writes to the repository, so it only reads the files that `verify` left behind.
+  report:
+    name: Open Compatibility PR or Drift Issue
+    needs: [check-upstream, verify]
+    # Also after a failed `verify`: a release that can't be installed must not go unnoticed.
+    if: ${{ !cancelled() && needs.check-upstream.outputs.should_run == 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    env:
+      DRIFT_DIR: ${{ github.workspace }}/../drift
+      # Other people can use the `blood-drift` label, and a fork can have a branch named like ours.
+      OWN_ISSUE: '[.[] | select(.author.login == "app/github-actions")][0].number // empty'
+      OWN_PR: '[.[] | select(.isCrossRepository | not)][0].number // empty'
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Download drift artifacts
+        # `verify` may stop before it leaves any file, and that must be reported too.
+        continue-on-error: ${{ needs.verify.outputs.status != 'pass' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: blood-drift-diagnostics
+          path: ${{ env.DRIFT_DIR }}
+
       - name: Green path — open/update compatibility PR
-        if: steps.verify.outputs.status == 'pass'
+        if: needs.verify.outputs.status == 'pass'
         env:
           GH_TOKEN: ${{ github.token }}
           NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
           REPO_SLUG: ${{ github.repository }}
         run: |
           BRANCH="chore/blood-compat-${NEXT_VER}"
+          for LOCK in skills/*/examples/*/package.lock; do
+            if [ -f "${DRIFT_DIR}/${LOCK}" ]; then
+              cp "${DRIFT_DIR}/${LOCK}" "$LOCK"
+            fi
+          done
           python3 scripts/update-compat-matrix.py \
             --bump-blood-version "$NEXT_VER" \
-            --results verification-results.json \
-            --sig-dir "$RUNNER_TEMP/blood-next/share/skill"
+            --results "${DRIFT_DIR}/verification-results.json"
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add BLOOD_VERSION openspec/project.md skills/*/SKILL.md compatibility.json badges/blood-compat.json skills-manifest.json README.md
+          git add BLOOD_VERSION openspec/project.md skills/*/SKILL.md skills/*/examples/*/package.lock compatibility.json badges/blood-compat.json skills-manifest.json README.md
           if git diff --cached --quiet; then
             echo "Compatibility files already up to date for ${NEXT_VER}."
             exit 0
           fi
-          git commit -m "chore(compat): verify skills on Blood ${NEXT_VER}"
+          # Release Please lists `fix` under "Fixes & Blood Compatibility" and hides `chore`.
+          TITLE="fix(compat): verify skills on Blood ${NEXT_VER}"
+          git commit -m "$TITLE"
           git push --force-with-lease origin "$BRANCH"
-          OPEN_DRIFT="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number --jq '.[0].number // empty')"
+          OPEN_DRIFT="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number,author --jq "$OWN_ISSUE")"
           CLOSE_LINE=""
           if [ -n "$OPEN_DRIFT" ]; then
             CLOSE_LINE="$(printf '\n\nCloses #%s' "$OPEN_DRIFT")"
           fi
-          EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
-          PR_BODY="$(printf 'Verified all skills and `.blood` examples on Blood `%s`.%s\n\n' "$NEXT_VER" "$CLOSE_LINE"; cat drift-report.md)"
+          EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number,isCrossRepository --jq "$OWN_PR")"
+          PR_BODY="$(printf 'Verified all skills and `.blood` examples on Blood `%s`.%s\n\n' "$NEXT_VER" "$CLOSE_LINE"; cat "${DRIFT_DIR}/drift-report.md")"
           if [ -n "$EXISTING_PR" ]; then
-            gh pr edit "$EXISTING_PR" --repo "$REPO_SLUG" --title "chore(compat): verify skills on Blood ${NEXT_VER}" --body "$PR_BODY"
+            gh pr edit "$EXISTING_PR" --repo "$REPO_SLUG" --title "$TITLE" --body "$PR_BODY"
           else
-            gh pr create --repo "$REPO_SLUG" --base main --head "$BRANCH" --title "chore(compat): verify skills on Blood ${NEXT_VER}" --body "$PR_BODY"
+            gh pr create --repo "$REPO_SLUG" --base main --head "$BRANCH" --title "$TITLE" --body "$PR_BODY"
           fi
 
       - name: Red path — update idempotent blood-drift Issue and Draft PR
-        if: steps.verify.outputs.status != 'pass'
+        if: needs.verify.outputs.status != 'pass'
         env:
           GH_TOKEN: ${{ github.token }}
           NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
           PREV_VER: ${{ needs.check-upstream.outputs.current_version }}
           REPO_SLUG: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATUS: ${{ needs.verify.outputs.status }}
         run: |
           BRANCH="chore/blood-drift-${NEXT_VER}"
-          TITLE="[blood-drift] Breaking drift detected on Blood ${NEXT_VER}"
+          # STATUS is empty when `verify` could not finish every check.
+          if [ "$STATUS" = "fail" ]; then
+            TITLE="[blood-drift] Breaking drift detected on Blood ${NEXT_VER}"
+            LABELS="blood-drift,breaking-change"
+            BREAKING="--add-label"
+          else
+            # A run that got a result pushed a branch for this version. Keep what it reported.
+            EARLIER="$(git ls-remote --heads origin "refs/heads/chore/blood-*-${NEXT_VER}")"
+            if [ -n "$EARLIER" ]; then
+              echo "This run could not verify Blood ${NEXT_VER}. The result of an earlier run still stands." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            TITLE="[blood-drift] Could not verify Blood ${NEXT_VER}"
+            LABELS="blood-drift"
+            BREAKING="--remove-label"
+          fi
+          mkdir -p "$DRIFT_DIR"
+          for FILE in drift-report.md setup.log anchor-check.log examples-check.log; do
+            if [ ! -f "${DRIFT_DIR}/${FILE}" ]; then
+              echo "No ${FILE}: the verification job left none." > "${DRIFT_DIR}/${FILE}"
+            fi
+          done
           gh label create "blood-drift" --repo "$REPO_SLUG" --color "d73a4a" --description "Automated upstream Blood drift alert" --force
           gh label create "breaking-change" --repo "$REPO_SLUG" --color "b60205" --description "Breaking signature or example failure" --force
+          show_log() { # title, file, maximum size in bytes
+            printf '<details><summary>%s</summary>\n\n```text\n' "$1"
+            tail -n 120 "${DRIFT_DIR}/$2" | tail -c "$3"
+            printf '\n```\n\n</details>\n\n'
+          }
           {
             echo "## Upstream Blood Drift Alert: \`${PREV_VER}\` -> \`${NEXT_VER}\`"
             echo ""
-            echo "\`main\` remains pinned to \`${PREV_VER}\` until all invariants and examples pass on \`${NEXT_VER}\`."
+            echo "\`main\` remains pinned to \`${PREV_VER}\` until all invariants and examples pass on \`${NEXT_VER}\`. See the [workflow run](${RUN_URL})."
             echo ""
-            cat drift-report.md
+            if [ "$STATUS" != "fail" ]; then
+              echo "**Unknown result.** This run could not finish every check, so it can't tell whether the skills work on \`${NEXT_VER}\`. If a log below shows a network error, run the workflow again. If not, the release changed its packaging, its packages, or the format of its signature files, or an example never ends on it."
+              echo ""
+              show_log "Setup Log" setup.log 4000
+            fi
+            cat "${DRIFT_DIR}/drift-report.md"
             echo ""
-            echo "<details><summary>Anchor Validation Log</summary>"
-            echo ""
-            echo '```text'
-            tail -n 80 anchor-check.log 2>/dev/null || true
-            echo '```'
-            echo "</details>"
-            echo ""
-            echo "<details><summary>Example Execution Log</summary>"
-            echo ""
-            echo '```text'
-            tail -n 120 examples-check.log 2>/dev/null || true
-            echo '```'
-            echo "</details>"
-            echo ""
-            echo "### Ready-to-Use Agent Prompt"
-            echo ""
-            echo '```text'
-            echo "Apply the blood-migration skill on branch ${BRANCH} to update impacted skills and .blood examples from ${PREV_VER} to ${NEXT_VER} using drift-report.md. Preserve all where refinements and test invariants."
-            echo '```'
+            show_log "Anchor Validation Log" anchor-check.log 8000
+            show_log "Example Execution Log" examples-check.log 12000
+            if [ "$STATUS" = "fail" ]; then
+              echo "### Ready-to-Use Agent Prompt"
+              echo ""
+              echo '```text'
+              echo "Apply the blood-migration skill on branch ${BRANCH} to update impacted skills and .blood examples from ${PREV_VER} to ${NEXT_VER} using .drift/latest-drift-report.md. Preserve all where refinements and test invariants. Delete .drift/ before marking the PR ready."
+              echo '```'
+            fi
           } > issue-body.md
 
-          EXISTING_ISSUE="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number --jq '.[0].number // empty')"
+          EXISTING_ISSUE="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number,author --jq "$OWN_ISSUE")"
           if [ -n "$EXISTING_ISSUE" ]; then
-            gh issue edit "$EXISTING_ISSUE" --repo "$REPO_SLUG" --title "$TITLE" --body-file issue-body.md
+            gh issue edit "$EXISTING_ISSUE" --repo "$REPO_SLUG" --title "$TITLE" "$BREAKING" breaking-change --body-file issue-body.md
           else
-            gh issue create --repo "$REPO_SLUG" --title "$TITLE" --label "blood-drift,breaking-change" --body-file issue-body.md
+            gh issue create --repo "$REPO_SLUG" --title "$TITLE" --label "$LABELS" --body-file issue-body.md
+          fi
+          if [ "$STATUS" != "fail" ]; then
+            exit 0 # there is nothing to migrate yet, so no branch and no draft PR
           fi
 
           git config user.name "github-actions[bot]"
@@ -234,12 +299,12 @@ jobs:
             git checkout -B "$BRANCH"
           fi
           mkdir -p .drift
-          cp drift-report.md .drift/latest-drift-report.md
+          cp "${DRIFT_DIR}/drift-report.md" .drift/latest-drift-report.md
           git add .drift/latest-drift-report.md
           if ! git diff --cached --quiet; then
             git commit -m "chore(drift): capture diagnostic report for Blood ${NEXT_VER}"
             git push origin "$BRANCH"
-            EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+            EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number,isCrossRepository --jq "$OWN_PR")"
             if [ -n "$EXISTING_PR" ]; then
               gh pr edit "$EXISTING_PR" --repo "$REPO_SLUG" --title "$TITLE" --body-file issue-body.md
             else

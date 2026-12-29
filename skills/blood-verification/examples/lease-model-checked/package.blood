@@ -1,0 +1,5 @@
+Package {
+    name: "lease_model_checked"
+    caps: []
+    test_deps: [Dep { name: "verify", source: .Blood }]
+}

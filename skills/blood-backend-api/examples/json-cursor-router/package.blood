@@ -1,3 +1,4 @@
 Package {
     name: "json_cursor_router"
+    caps: []
 }

@@ -1,3 +1,4 @@
 Package {
     name: "hexagonal_ledger"
+    caps: [.Stdio]
 }

@@ -35,8 +35,7 @@ Every skill in `type-o` focuses strictly on high-leverage failure modes where co
 
 | Client | Target Path |
 | :--- | :--- |
-| Universal / Codex / `npx skills` | `.agents/skills/<skill-name>/` |
-| Antigravity | `.gemini/antigravity/skills/<skill-name>/` (or `.agents/skills/<skill-name>/`) |
+| Codex, Antigravity, and `npx skills` | `.agents/skills/<skill-name>/` |
 | Claude Code | `.claude/skills/<skill-name>/` |
 | OpenCode | `.opencode/skills/<skill-name>/` |
 | Cursor | `.cursor/skills/<skill-name>/` |

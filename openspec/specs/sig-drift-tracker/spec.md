@@ -12,6 +12,7 @@ Detect daily releases of `anomalyco/blood`, quantify breaking changes across `st
 
 - Upstream release queries to `anomalyco/blood` MUST compare the latest release tag against root `BLOOD_VERSION`.
 - When `LATEST_TAG == BLOOD_VERSION` and `force_run` is false, the workflow SHALL exit successfully without running full compilation jobs.
+- When `target_version` names a release that does not exist, the workflow MUST fail before it reports anything about it.
 
 #### Scenario: No new upstream release exits early
 
@@ -20,21 +21,24 @@ Detect daily releases of `anomalyco/blood`, quantify breaking changes across `st
 
 ### Requirement: Signature Diff and Skill Impact Mapping
 
-When a new Blood version is evaluated, `scripts/sig-diff.py` MUST compare `share/skill/std.sig` and `share/skill/pkg.sig` between the baseline and candidate versions (falling back to `blood map --sig` when packaged `.sig` paths move).
+When a new Blood version is evaluated, `scripts/sig-diff.py` MUST compare `share/skill/std.sig` and `share/skill/pkg.sig` between the baseline and candidate versions. It MUST fail when either file is missing.
 
-- Output MUST classify added, removed, and modified signatures.
-- Impact analysis MUST map removed or modified signatures directly against every skill's `metadata.sig-anchors`.
+- Output MUST classify added, removed, and modified signatures for every kind of definition in those files, including `const`, `layer`, `bundle`, and `shareable` or `linear` items.
+- Impact analysis MUST map removed or modified signatures against every symbol a skill teaches: its `metadata.sig-anchors` plus the symbols cited in `SKILL.md` and `references/*.md`.
+- A change to a symbol that no skill teaches MUST count in the totals only. It MUST NOT list a skill as impacted, even when both share a namespace such as `http`.
 
 #### Scenario: Breaking signature change maps to impacted skills
 
-- **WHEN** `std.sig` or `pkg.sig` removes or alters a symbol listed in a skill's `metadata.sig-anchors`
-- **THEN** `scripts/sig-diff.py` MUST list the exact affected skill name, anchor symbol, and before/after signature lines in both JSON and Markdown outputs.
+- **WHEN** `std.sig` or `pkg.sig` removes or alters a symbol that a skill anchors or cites
+- **THEN** `scripts/sig-diff.py` MUST list the exact affected skill name, symbol, and before/after signature lines in both JSON and Markdown outputs.
 
 ### Requirement: Live Compatibility Matrix Update on Green Runs
 
 When all skills pass signature anchor validation, `blood check`, and `blood test` against the candidate release, the repository SHALL generate an automated update PR (`chore/blood-compat-<tag>`).
 
 - `BLOOD_VERSION`, `compatibility.json`, `badges/blood-compat.json`, `skills-manifest.json`, and the bounded table (`<!-- BLOOD_COMPAT_MATRIX:START -->` .. `<!-- BLOOD_COMPAT_MATRIX:END -->`) in `README.md` MUST be regenerated atomically by `scripts/update-compat-matrix.py`.
+- The candidate run MUST re-resolve each example's `package.lock` for the candidate version, and the PR MUST include the result. Blood refuses a lock written for another version.
+- The PR title MUST use the `fix(compat):` type, so the verified version reaches `CHANGELOG.md`.
 - Any previously open `blood-drift` issue for superseded breakages SHALL be referenced for closure once resolved.
 
 #### Scenario: Green verification updates README matrix and badge
@@ -48,8 +52,21 @@ When any skill fails signature validation or example execution against a candida
 
 - The workflow MUST create or update a **single** open Issue labeled `blood-drift` and `breaking-change` (no duplicate daily spam) containing the summarized `.sig` diff, impacted skills, compiler logs, and a copy-ready prompt for invoking `blood-migration`.
 - The workflow SHOULD also maintain a Draft PR on branch `chore/blood-drift-<tag>` with the diagnostic report attached.
+- When the candidate cannot be installed, compared, or tested to the end, or an example's packages cannot be fetched, the workflow MUST report it in the same Issue, with the setup log if there is one. It MUST say that the result is unknown, and MUST NOT leave the `breaking-change` label on the Issue.
+- An unfinished run MUST NOT replace what an earlier run reported for the same version.
+- The workflow MUST NOT edit or close an Issue that it did not open, even when it has the same labels, nor a PR from a fork whose branch has the same name.
 
 #### Scenario: Repeated breaking check updates existing issue
 
 - **WHEN** a `blood-drift` issue is already open for `v0.0.27` and a scheduled run detects the same failure
 - **THEN** the workflow MUST update the existing issue instead of creating a duplicate issue.
+
+#### Scenario: Candidate that cannot be installed is still reported
+
+- **WHEN** `v0.0.27` does not ship `pkg.sig`, so the verification job stops before it runs any example
+- **THEN** the workflow MUST create or update the `blood-drift` issue, and `main` MUST remain pinned to the last green version.
+
+#### Scenario: Unfinished run keeps an earlier result
+
+- **WHEN** a run already reported breaking drift for `v0.0.27`, and the next run for `v0.0.27` stops on a network error
+- **THEN** the issue MUST keep its title, its labels, and its report.

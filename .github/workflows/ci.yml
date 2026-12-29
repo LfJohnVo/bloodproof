@@ -5,17 +5,20 @@ on:
     branches: [main]
   push:
     branches: [main]
+  workflow_dispatch:
 
 permissions: {}
 
 concurrency:
   group: ci-${{ github.ref }}
-  cancel-in-progress: true
+  # A cancelled run on main would leave that commit without a result.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   governance-and-lint:
     name: OpenSpec, Skill Tokens & Lint
     runs-on: ubuntu-24.04
+    timeout-minutes: 10
     permissions:
       contents: read
     steps:
@@ -50,9 +53,25 @@ jobs:
           args: --config .lychee.toml --no-progress '**/*.md'
           fail: true
 
+  windows-installer:
+    name: Windows Installer
+    runs-on: windows-2025
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Test install.ps1 and the README command under Windows PowerShell
+        run: python -m unittest -v tests.test_tooling.InstallerTests
+
   verify-blood-examples:
     name: Verify .blood Examples & .sig Anchors
     runs-on: ubuntu-24.04
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
@@ -97,10 +116,10 @@ jobs:
             echo "BLOOD_CPU=generic" >> "$GITHUB_ENV"
           fi
 
-      - name: Validate skill sig-anchors against std.sig and pkg.sig
+      - name: Validate anchors and cited symbols against std.sig and pkg.sig
         run: python3 scripts/validate-skills.py --sig-dir "$HOME/.blood/share/skill"
 
-      - name: Run blood check and blood test on all examples
+      - name: Run blood check, lint, and test on all examples
         run: bash scripts/run-blood-examples.sh --results verification-results.json
 
       - name: Upload verification results

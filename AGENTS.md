@@ -8,8 +8,8 @@ This repository hosts spec-driven, CI-verified Agent Skills for the **Blood** pr
 2. **Never duplicate upstream basics:** Do not copy basic Blood syntax from `anomalyco/blood`'s `skills/blood/SKILL.md`.
 3. **Ground every symbol:** Every `std` / `pkg` symbol cited in a skill must be declared in `metadata.sig-anchors` and match `share/skill/{std,pkg}.sig`.
 4. **Keep `SKILL.md` lean:** Target `<= 1,500` tokens (hard CI limit `1,800` tokens / `220` lines). Move tables and deep playbooks into `references/*.md` (`<= 2,500` tokens each).
-5. **Back every skill with executable `.blood` tests:** Never weaken `where` refinements, remove assertions, or write vacuous `assert true` tests.
-6. **Keep manifests synced:** Run `python scripts/update-compat-matrix.py` (or `python3` on Linux) after changing any `SKILL.md` or `BLOOD_VERSION`.
+5. **Back every skill with executable `.blood` tests:** Never weaken `where` refinements, remove assertions, or write vacuous `assert true` tests. Copy every ` ```blood ` snippet from an example that CI compiles.
+6. **Keep manifests synced:** Run `python scripts/update-compat-matrix.py` (or `python3` on Linux) after changing any file under `skills/` or `BLOOD_VERSION`.
 
 ## Verification Commands
 
@@ -24,4 +24,5 @@ This repository hosts spec-driven, CI-verified Agent Skills for the **Blood** pr
 - Canonical URL: `https://github.com/LfJohnVo/type-o`
 - License: MIT (`Copyright (c) 2026 John Vo (LfJohnVo)`)
 - Commit style: Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`)
+- Attribution: never add AI-assistant signatures (co-author trailers, "generated with" lines) to commits, pull requests, releases, or files.
 - GitHub Actions: always keep top-level `permissions: {}` and pin every external action to a 40-char commit SHA.

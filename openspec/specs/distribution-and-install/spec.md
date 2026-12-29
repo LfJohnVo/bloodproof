@@ -24,11 +24,30 @@ The repository MUST provide both `scripts/install.sh` (POSIX) and `scripts/insta
 
 - Supported `--client` / `-Client` values MUST include `antigravity`, `claude`, `opencode`, `cursor`, `codex`, and `all`.
 - Both installers MUST support a local copy mode (`--local` / `-Local`) for offline testing and air-gapped environments.
+- Each client's destination MUST be the project folder that client's official documentation names. The table in `README.md` lists them, and `tests/test_tooling.py` checks both installers against it.
+- `install.ps1` MUST retry a rename or delete that Windows refuses while another process still reads the copied files.
 
 #### Scenario: Multi-client installation copies complete skill bundles
 
 - **WHEN** a user runs `scripts/install.ps1 -Local -Client all -Target <dir>` or `scripts/install.sh --local --client all --target <dir>`
 - **THEN** all 4 skills are installed intact into each agent's canonical skill directory under `<dir>`.
+
+### Requirement: Tested Install Commands
+
+`tests/test_tooling.py` MUST run every `curl` and PowerShell install command of `README.md` as written, replacing only the network calls.
+
+- The PowerShell command MUST work under the `Restricted` execution policy, the default on Windows desktops. CI MUST run that test on Windows.
+- Documented commands that pin a version, and `CITATION.cff`, MUST name the latest release. Release Please updates both in its release pull request.
+
+#### Scenario: Documented command stops working
+
+- **WHEN** a change makes a documented command fail, install an incomplete skill, or write outside the client's folder
+- **THEN** the unit tests MUST fail in the pull request that introduces it.
+
+#### Scenario: Documented version goes stale
+
+- **WHEN** `README.md` or `CITATION.cff` names a version other than the one in `.release-please-manifest.json`
+- **THEN** the unit tests MUST fail.
 
 ### Requirement: Verifiable Catalog Manifest
 

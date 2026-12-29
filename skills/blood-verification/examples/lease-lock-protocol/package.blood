@@ -1,3 +1,4 @@
 Package {
     name: "lease_lock_protocol"
+    caps: []
 }

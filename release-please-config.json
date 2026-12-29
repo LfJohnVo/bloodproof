@@ -8,6 +8,10 @@
       "bump-minor-pre-major": true,
       "bump-patch-for-minor-pre-major": false,
       "include-component-in-tag": false,
+      "extra-files": [
+        { "type": "generic", "path": "README.md" },
+        { "type": "generic", "path": "CITATION.cff" }
+      ],
       "changelog-sections": [
         { "type": "feat", "section": "Skills & Features" },
         { "type": "fix", "section": "Fixes & Blood Compatibility" },

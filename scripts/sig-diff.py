@@ -6,8 +6,6 @@ from __future__ import annotations
 import argparse
 import importlib.util
 import json
-import re
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
@@ -16,49 +14,58 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = ROOT / "skills"
 
-# Reuse frontmatter parser and anchor matcher from validate-skills.py
+# A report ends up in an issue or PR body, next to up to 20,000 characters of logs. GitHub
+# refuses a body over 65,536 characters, so the impacted skills share a fixed number of lines.
+MAX_LINE_CHARS = 300
+MAX_DIFF_LINES = 120
+
+# Reuse the .sig index and symbol lookup from validate-skills.py
 _VS_SPEC = importlib.util.spec_from_file_location("validate_skills", Path(__file__).parent / "validate-skills.py")
 assert _VS_SPEC and _VS_SPEC.loader
 _VS_MOD = importlib.util.module_from_spec(_VS_SPEC)
 _VS_SPEC.loader.exec_module(_VS_MOD)
 
 
-def read_sig_bundle(sig_dir: Path, blood_bin: str | None = None) -> dict[str, str]:
-    bundle: dict[str, str] = {}
-    for name in ("std.sig", "pkg.sig"):
-        p = sig_dir / name
-        if p.is_file():
-            bundle[name] = p.read_text(encoding="utf-8", errors="replace")
-    if not bundle and blood_bin:
-        proc = subprocess.run([blood_bin, "map", "--sig"], capture_output=True, text=True, check=False)
-        if proc.returncode == 0 and proc.stdout.strip():
-            bundle["combined.sig"] = proc.stdout
-    return bundle
+def collect_taught_symbols() -> dict[str, list[str]]:
+    """Per skill: its sig-anchors plus every std/pkg name its text cites."""
+    return {
+        skill_md.parent.name: _VS_MOD.taught_symbols(skill_md.parent) for skill_md in sorted(SKILLS_DIR.glob("*/SKILL.md"))
+    }
 
 
-def extract_signatures(text: str) -> dict[str, str]:
-    """Extract canonical symbol->signature lines for diffing."""
-    sigs: dict[str, str] = {}
-    for raw in text.splitlines():
-        line = raw.strip()
-        if not line or line.startswith("//") or line.startswith("#"):
-            continue
-        match = re.match(r"^(?:pub\s+)?(?:fn|type|struct|enum|service|trait|mod|module|effect|derive)\s+([A-Za-z0-9_.:]+)", line)
-        if match:
-            sigs[match.group(1)] = line
-        else:
-            sigs[line] = line
-    return sigs
+def reaches(changed: str, taught: str, sigs: dict[str, str]) -> bool:
+    """Whether a change to one symbol reaches a taught one: the same symbol, its owner, or a member.
+
+    Members count only when the taught symbol is a definition. `http` is a mere namespace, and
+    a skill that names it does not depend on everything inside.
+    """
+    return f"{taught}.".startswith(f"{changed}.") or (taught in sigs and changed.startswith(f"{taught}."))
 
 
-def collect_skill_anchors() -> dict[str, list[str]]:
-    mapping: dict[str, list[str]] = {}
-    for skill_md in sorted(SKILLS_DIR.glob("*/SKILL.md")):
-        fm, _ = _VS_MOD.parse_frontmatter(skill_md.read_text(encoding="utf-8"))
-        meta = fm.get("metadata", {})
-        anchors = [a.strip() for a in str(meta.get("sig-anchors", "")).split(",") if a.strip()]
-        mapping[skill_md.parent.name] = anchors
-    return mapping
+def signature_lines(symbol: str, sigs: dict[str, str]) -> str:
+    """The symbol's own .sig line or, for a namespace, the lines of its members."""
+    return sigs.get(symbol) or "\n".join(sigs[name] for name in sorted(sigs) if name.startswith(f"{symbol}."))
+
+
+def skill_impact(
+    taught: list[str], changed: dict[str, str], prev_sigs: dict[str, str], next_sigs: dict[str, str]
+) -> list[dict[str, str]]:
+    hits: dict[str, str] = {}
+    for symbol in taught:
+        if not _VS_MOD.symbol_exists(symbol, next_sigs):
+            hits[symbol] = "removed" if _VS_MOD.symbol_exists(symbol, prev_sigs) else "missing"
+        hits.update({name: change for name, change in changed.items() if reaches(name, symbol, prev_sigs)})
+    impact = [
+        {
+            "symbol": name,
+            "change": hits[name],
+            "before": signature_lines(name, prev_sigs),
+            "after": next_sigs.get(name, ""),
+        }
+        for name in sorted(hits)
+    ]
+    # One removed namespace can have more members than the Markdown report has room for, so it goes last.
+    return sorted(impact, key=lambda hit: hit["before"].count("\n"))
 
 
 def compute_diff(
@@ -66,51 +73,20 @@ def compute_diff(
     next_dir: Path,
     prev_ver: str,
     next_ver: str,
-    prev_blood_bin: str | None = None,
-    next_blood_bin: str | None = None,
+    taught: dict[str, list[str]] | None = None,
 ) -> dict[str, Any]:
-    prev_bundle = read_sig_bundle(prev_dir, prev_blood_bin)
-    next_bundle = read_sig_bundle(next_dir, next_blood_bin)
-    if not prev_bundle:
-        raise RuntimeError(f"Could not recover baseline signatures from {prev_dir} (prev_blood_bin={prev_blood_bin!r}).")
-    if not next_bundle:
-        raise RuntimeError(f"Could not recover candidate signatures from {next_dir} (next_blood_bin={next_blood_bin!r}).")
-
-    prev_text = "\n".join(prev_bundle.values())
-    next_text = "\n".join(next_bundle.values())
-
-    prev_sigs = extract_signatures(prev_text)
-    next_sigs = extract_signatures(next_text)
+    prev_sigs = _VS_MOD.load_signatures(prev_dir)
+    next_sigs = _VS_MOD.load_signatures(next_dir)
+    if taught is None:
+        taught = collect_taught_symbols()
 
     added = sorted(k for k in next_sigs if k not in prev_sigs)
     removed = sorted(k for k in prev_sigs if k not in next_sigs)
     modified = sorted(k for k in prev_sigs if k in next_sigs and prev_sigs[k] != next_sigs[k])
 
-    anchors_by_skill = collect_skill_anchors()
-    impacted_skills: dict[str, list[dict[str, str]]] = {}
-
-    for skill, anchors in anchors_by_skill.items():
-        hits: list[dict[str, str]] = []
-        for anchor in anchors:
-            was_present = _VS_MOD.anchor_exists(anchor, prev_text)
-            is_present = _VS_MOD.anchor_exists(anchor, next_text)
-            if was_present and not is_present:
-                hits.append({"anchor": anchor, "change": "removed", "detail": f"Absent in {next_ver}"})
-            elif not is_present:
-                hits.append({"anchor": anchor, "change": "missing", "detail": f"Missing in both {prev_ver} and {next_ver}"})
-            else:
-                for mod_sym in modified:
-                    if anchor in mod_sym or mod_sym in anchor:
-                        hits.append(
-                            {
-                                "anchor": anchor,
-                                "change": "modified",
-                                "detail": f"`{prev_sigs[mod_sym]}` -> `{next_sigs[mod_sym]}`",
-                            }
-                        )
-                        break
-        if hits:
-            impacted_skills[skill] = hits
+    changed = {**dict.fromkeys(removed, "removed"), **dict.fromkeys(modified, "modified")}
+    impact = {skill: skill_impact(symbols, changed, prev_sigs, next_sigs) for skill, symbols in taught.items()}
+    impacted_skills = {skill: hits for skill, hits in impact.items() if hits}
 
     return {
         "prev_version": prev_ver,
@@ -137,81 +113,40 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- **Removed:** {c['removed']}",
         f"- **Modified:** {c['modified']}",
         f"- **Impacted Skills:** {c['impacted_skills']}",
-        "",
     ]
-    if report["impacted_skills"]:
-        lines.extend(
-            [
-                "#### Impacted Skills",
-                "",
-                "| Skill | Anchor | Change | Detail |",
-                "| :--- | :--- | :--- | :--- |",
-            ]
-        )
-        for skill, hits in sorted(report["impacted_skills"].items()):
-            for hit in hits:
-                lines.append(f"| `{skill}` | `{hit['anchor']}` | `{hit['change']}` | {hit['detail']} |")
-        lines.append("")
-
-    if report["removed"]:
-        lines.extend(["#### Removed Signatures (sample)", "", "```diff"])
-        for sig in report["removed"][:20]:
-            lines.append(f"- {sig}")
-        lines.extend(["```", ""])
-
-    if report["modified"]:
-        lines.extend(["#### Modified Signatures (sample)", "", "```diff"])
-        for item in report["modified"][:20]:
-            lines.append(f"- {item['before']}")
-            lines.append(f"+ {item['after']}")
-        lines.extend(["```", ""])
-
+    impacted = report["impacted_skills"]
+    for skill, hits in sorted(impacted.items()):
+        changes: list[str] = []
+        for hit in hits:
+            before = hit["before"] or f"{hit['symbol']} ({hit['change']})"
+            changes += [f"- {line}" for line in before.splitlines()] + [f"+ {line}" for line in hit["after"].splitlines()]
+        limit = MAX_DIFF_LINES // len(impacted)
+        shown = [line if len(line) <= MAX_LINE_CHARS else f"{line[:MAX_LINE_CHARS]}…" for line in changes[:limit]]
+        if len(changes) > limit:
+            shown.append(f"# {len(changes) - limit} more lines in the JSON report")
+        lines += ["", f"#### Impacted: `{skill}` ({len(hits)})", "", "```diff", *shown, "```"]
     return "\n".join(lines) + "\n"
 
 
 def run_self_test() -> int:
-    anchors_by_skill = collect_skill_anchors()
-    all_anchors = sorted({a for vals in anchors_by_skill.values() for a in vals})
-    if not all_anchors:
-        print("SELF-TEST FAILED: No sig-anchors found across skills.")
-        return 1
-
+    """Drop every otel symbol from a made-up release: only blood-backend-api teaches them."""
+    taught = collect_taught_symbols()
+    # A bare name such as `pg` is a namespace: it exists through its members.
+    names = {name if "." in name else f"{name}.member" for symbols in taught.values() for name in symbols}
+    lines = [f"const {name}: u64 = 0" for name in sorted(names)]
     with tempfile.TemporaryDirectory() as tmp:
-        prev_dir = Path(tmp) / "prev"
-        next_dir = Path(tmp) / "next"
-        prev_dir.mkdir()
-        next_dir.mkdir()
+        prev_dir, next_dir = Path(tmp) / "prev", Path(tmp) / "next"
+        for folder, kept in ((prev_dir, lines), (next_dir, [line for line in lines if " otel" not in line])):
+            folder.mkdir()
+            (folder / "std.sig").write_text("\n".join(kept) + "\n", encoding="utf-8", newline="\n")
+            (folder / "pkg.sig").write_text("", encoding="utf-8")
+        clean = compute_diff(prev_dir, prev_dir, "v0.0.26", "v0.0.26", taught)["impacted_skills"]
+        broken = compute_diff(prev_dir, next_dir, "v0.0.26", "v0.0.27", taught)["impacted_skills"]
 
-        std_lines = [f"pub fn {a}() -> ()" for a in all_anchors if a.startswith(("std.", "Tasks."))]
-        pkg_lines = [f"pub mod {a}" for a in all_anchors if not a.startswith(("std.", "Tasks."))]
-
-        (prev_dir / "std.sig").write_text("\n".join(std_lines) + "\n", encoding="utf-8", newline="\n")
-        (prev_dir / "pkg.sig").write_text("\n".join(pkg_lines) + "\n", encoding="utf-8", newline="\n")
-
-        # Clean run: identical .sig files -> zero impacted skills.
-        (next_dir / "std.sig").write_text("\n".join(std_lines) + "\n", encoding="utf-8", newline="\n")
-        (next_dir / "pkg.sig").write_text("\n".join(pkg_lines) + "\n", encoding="utf-8", newline="\n")
-        clean_report = compute_diff(prev_dir, next_dir, "v0.0.26", "v0.0.26")
-        if clean_report["counts"]["impacted_skills"] != 0:
-            print(f"SELF-TEST FAILED: Expected 0 impacted skills on clean diff, got {clean_report['impacted_skills']}")
-            return 1
-
-        # Breaking run: remove otel from pkg.sig -> must flag blood-backend-api.
-        broken_pkg = [line for line in pkg_lines if line.strip() != "pub mod otel"]
-        (next_dir / "pkg.sig").write_text("\n".join(broken_pkg) + "\n", encoding="utf-8", newline="\n")
-        broken_report = compute_diff(prev_dir, next_dir, "v0.0.26", "v0.0.27")
-        if "blood-backend-api" not in broken_report["impacted_skills"]:
-            print("SELF-TEST FAILED: Expected 'blood-backend-api' to be impacted when otel is removed.")
-            return 1
-        md = render_markdown(broken_report)
-        if "otel" not in md or "removed" not in md:
-            print("SELF-TEST FAILED: Markdown drift report missing expected removal detail.")
-            return 1
-
-    print(
-        f"sig-diff.py self-test PASSED ({len(all_anchors)} anchors verified; "
-        "clean diff=0 impacted, breaking diff flagged blood-backend-api)."
-    )
+    if clean or list(broken) != ["blood-backend-api"]:
+        print(f"SELF-TEST FAILED: a clean diff hit {list(clean)}; removing otel hit {list(broken)}.")
+        return 1
+    print(f"sig-diff.py self-test PASSED ({len(lines)} symbols watched; removing otel hits only blood-backend-api).")
     return 0
 
 
@@ -221,9 +156,6 @@ def main() -> int:
     parser.add_argument("--next", type=Path, help="Candidate share/skill directory.")
     parser.add_argument("--prev-version", default="prev")
     parser.add_argument("--next-version", default="next")
-    parser.add_argument("--prev-blood-bin", default=None, help="Baseline blood binary for fallback 'blood map --sig'.")
-    parser.add_argument("--next-blood-bin", default=None, help="Candidate blood binary for fallback 'blood map --sig'.")
-    parser.add_argument("--blood-bin", default=None, help="Deprecated alias for --next-blood-bin.")
     parser.add_argument("--json-out", type=Path, default=None)
     parser.add_argument("--md-out", type=Path, default=None)
     parser.add_argument("--self-test", action="store_true", help="Run synthetic drift self-test.")
@@ -235,15 +167,7 @@ def main() -> int:
     if not args.prev or not args.next:
         parser.error("--prev and --next are required unless --self-test is used.")
 
-    next_bin = args.next_blood_bin or args.blood_bin
-    report = compute_diff(
-        args.prev,
-        args.next,
-        args.prev_version,
-        args.next_version,
-        prev_blood_bin=args.prev_blood_bin,
-        next_blood_bin=next_bin,
-    )
+    report = compute_diff(args.prev, args.next, args.prev_version, args.next_version)
     md = render_markdown(report)
 
     if args.json_out:

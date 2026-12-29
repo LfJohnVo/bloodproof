@@ -1,3 +1,4 @@
 Package {
     name: "config_kv_rewrite"
+    caps: []
 }

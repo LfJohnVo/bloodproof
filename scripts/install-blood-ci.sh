@@ -2,8 +2,8 @@
 set -euo pipefail
 
 # Deterministic installer for anomalyco/blood Linux x86-64 release archives.
-# Keeps `blood` and `std-store/` together inside INSTALL_DIR per upstream layout,
-# verifies SHA256SUMS.txt when published, and generates offline .sig files if absent.
+# Keeps `blood` and `std-store/` together inside INSTALL_DIR per upstream layout.
+# Stops when the archive does not match SHA256SUMS.txt or lacks std.sig and pkg.sig.
 # Usage: bash scripts/install-blood-ci.sh <version-tag> <install-dir>
 
 TARGET_VERSION="${1:-$(tr -d '[:space:]' < BLOOD_VERSION)}"
@@ -74,17 +74,17 @@ ARCHIVE_PATH="${TMP_DIR}/${ARCHIVE_NAME}"
 echo "Downloading ${ASSET_URL}..."
 curl "${CURL_ARGS[@]}" "$ASSET_URL" -o "$ARCHIVE_PATH"
 
-if [ -n "${SUMS_URL:-}" ]; then
-  echo "Verifying SHA-256 checksum against SHA256SUMS.txt..."
-  curl "${CURL_ARGS[@]}" "$SUMS_URL" -o "${TMP_DIR}/SHA256SUMS.txt"
-  (
-    cd "$TMP_DIR"
-    grep "  ${ARCHIVE_NAME}\$" SHA256SUMS.txt > archive.sha256
-    sha256sum -c archive.sha256
-  )
-else
-  echo "INFO: No SHA256SUMS.txt asset published for ${TARGET_VERSION}; skipping checksum verification."
+if [ -z "${SUMS_URL:-}" ]; then
+  echo "ERROR: ${TARGET_VERSION} publishes no SHA256SUMS.txt; refusing to run an unverified toolchain." >&2
+  exit 1
 fi
+echo "Verifying SHA-256 checksum against SHA256SUMS.txt..."
+curl "${CURL_ARGS[@]}" "$SUMS_URL" -o "${TMP_DIR}/SHA256SUMS.txt"
+(
+  cd "$TMP_DIR"
+  grep "  ${ARCHIVE_NAME}\$" SHA256SUMS.txt > archive.sha256
+  sha256sum -c archive.sha256
+)
 
 EXTRACT_DIR="${TMP_DIR}/extract"
 mkdir -p "$EXTRACT_DIR"
@@ -133,20 +133,15 @@ fi
 echo "Installed Blood toolchain into ${INSTALL_DIR}:"
 "$FINAL_BIN" --version
 
-# Ensure offline std.sig and pkg.sig exist for validate-skills.py and sig-diff.py.
+# validate-skills.py and sig-diff.py compare these files. Generating a substitute would let
+# wrong anchors pass, so a release that moves them needs a change here.
 SIG_DIR="${INSTALL_DIR}/share/skill"
-mkdir -p "$SIG_DIR"
-if [ ! -s "${SIG_DIR}/std.sig" ]; then
-  echo "INFO: Generating ${SIG_DIR}/std.sig via 'blood map --sig std.*'..."
-  if ! "$FINAL_BIN" map --sig 'std.*' > "${SIG_DIR}/std.sig" 2>"${TMP_DIR}/std-sig.err"; then
-    echo "INFO: 'blood map --sig std.*' outside project exited non-zero; trying 'blood guide std'..."
-    "$FINAL_BIN" guide std > "${SIG_DIR}/std.sig" 2>/dev/null || true
+for SIG_FILE in std.sig pkg.sig; do
+  if [ ! -s "${SIG_DIR}/${SIG_FILE}" ]; then
+    echo "ERROR: ${TARGET_VERSION} does not ship share/skill/${SIG_FILE}." >&2
+    exit 1
   fi
-fi
-if [ ! -s "${SIG_DIR}/pkg.sig" ]; then
-  echo "INFO: Generating ${SIG_DIR}/pkg.sig via 'blood pkg search'..."
-  "$FINAL_BIN" pkg search '' > "${SIG_DIR}/pkg.sig" 2>/dev/null || true
-fi
+done
 
 ls -la "$INSTALL_DIR"
 ls -la "$SIG_DIR"
