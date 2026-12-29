@@ -201,9 +201,9 @@ The commands above install the latest `main`. To install a fixed [release](https
 
 <!-- x-release-please-start-version -->
 ```bash
-npx skills add LfJohnVo/type-o#v1.0.1
-curl -fsSL https://raw.githubusercontent.com/LfJohnVo/type-o/v1.0.1/scripts/install.sh |
-  bash -s -- --version v1.0.1
+npx skills add LfJohnVo/type-o#v1.1.0
+curl -fsSL https://raw.githubusercontent.com/LfJohnVo/type-o/v1.1.0/scripts/install.sh |
+  bash -s -- --version v1.1.0
 ```
 <!-- x-release-please-end -->
 
