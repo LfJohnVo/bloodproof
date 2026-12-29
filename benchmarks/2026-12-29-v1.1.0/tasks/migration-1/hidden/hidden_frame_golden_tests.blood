@@ -1,0 +1,38 @@
+namespace telemetry
+
+test "hidden: golden: one reading keeps its exact bytes" {
+    let bytes = encode_frame(258, [Reading { sensor: 513, at_ms: 1_700_000_000_123, value: -2, label: "ab" }])
+    let want: Vec<str> = [
+        "0000: 54 4c 4d 31 00 02 00 00 01 02 00 00 00 13 01 00",
+        "0010: 01 02 7b 68 e5 cf 8b 01 00 00 fe ff ff ff 02 61",
+        "0020: 62 ff ff ff ad 20 0f 0a",
+    ]
+    assert dump_hex(bytes) == std.text.join(want, "\n")
+}
+
+test "hidden: golden: two readings keep their exact bytes" {
+    let bytes = encode_frame(4_000_000_000, [
+        Reading { sensor: 1, at_ms: 2, value: 3, label: "" },
+        Reading { sensor: 65_535, at_ms: 0, value: 2_147_483_647, label: "abc" },
+    ])
+    let want: Vec<str> = [
+        "0000: 54 4c 4d 31 00 02 ee 6b 28 00 00 00 00 23 02 00",
+        "0010: 01 00 02 00 00 00 00 00 00 00 03 00 00 00 00 ff",
+        "0020: ff 00 00 00 00 00 00 00 00 ff ff ff 7f 03 61 62",
+        "0030: 63 ff ff ff df 79 e5 20",
+    ]
+    assert dump_hex(bytes) == std.text.join(want, "\n")
+}
+
+test "hidden: golden: a dump breaks after sixteen bytes" {
+    let raw: Vec<u8> = []
+    for i in 0..35 { raw.push((i * 7).to_u8()) }
+    let want: Vec<str> = [
+        "0000: 00 07 0e 15 1c 23 2a 31 38 3f 46 4d 54 5b 62 69",
+        "0010: 70 77 7e 85 8c 93 9a a1 a8 af b6 bd c4 cb d2 d9",
+        "0020: e0 e7 ee",
+    ]
+    assert dump_hex(raw) == std.text.join(want, "\n")
+    let none: Vec<u8> = []
+    assert dump_hex(none) == ""
+}

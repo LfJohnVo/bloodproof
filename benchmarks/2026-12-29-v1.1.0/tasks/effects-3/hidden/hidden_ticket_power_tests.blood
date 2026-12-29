@@ -1,0 +1,78 @@
+namespace desk
+
+test "hidden: tickets count from 1 and are kept as text" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/d")?
+        assert last_ticket("/d/no")? == 0
+        assert next_ticket("/d/no")? == 1
+        assert next_ticket("/d/no")? == 2
+        assert last_ticket("/d/no")? == 2
+        assert std.sys.Fs.read_text("/d/no")? == "2\n"
+        std.sys.Fs.write_atomic("/d/no", "41\n")?
+        assert next_ticket("/d/no")? == 42
+        std.sys.Fs.write_atomic("/d/no", "7")?
+        assert next_ticket("/d/no")? == 8
+        assert std.sys.Fs.list("/d")?.len() == 1
+    }
+}
+
+test "hidden: a damaged file is reported and left alone" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/d")?
+        for bad in ["", "\n", "12a\n", "-1\n"] {
+            std.sys.Fs.write_atomic("/d/no", bad)?
+            let damaged = false
+            try { let _ = next_ticket("/d/no")? } catch {
+                Damaged { path } => { damaged = path == "/d/no" }
+                _ => ?
+            }
+            assert damaged
+            damaged = false
+            try { let _ = last_ticket("/d/no")? } catch {
+                Damaged { .. } => { damaged = true }
+                _ => ?
+            }
+            assert damaged
+            assert std.sys.Fs.read_text("/d/no")? == bad
+        }
+    }
+}
+
+layer HiddenNextTicket: std.sim.CutSweepTarget needs { std.sys.Fs } {
+    fn setup() fails { std.sys.IoError } {
+        std.sys.Fs.make_dir_all("/d")?
+        std.sys.Fs.write_durable("/d/no", "9\n", .Stable)?
+    }
+    fn run() fails { std.sys.IoError } {
+        try { let _ = next_ticket("/d/no")? } catch {
+            Damaged { .. } => {}
+            _ => ?
+        }
+    }
+    fn verify() -> bool fails { std.sys.IoError } {
+        let text = std.sys.Fs.read("/d/no")?.to_str() ?? "?"
+        text == "9\n" || text == "10\n"
+    }
+}
+
+test "hidden: a power cut leaves the old number or the new one" {
+    provide { std.sim.SimDisk, std.sys.SimFs, HiddenNextTicket } {
+        let sweep = std.sim.sim_fs_cut_sweep()?
+        assert sweep.baseline()
+        assert sweep.passed()
+    }
+}
+
+test "hidden: a ticket is not handed out again after a power cut" {
+    for seed in 0..32 {
+        provide { std.sim.SimDisk, std.sys.SimFs } {
+            std.sys.Fs.make_dir_all("/d")?
+            std.sys.Fs.write_durable("/d/no", "9\n", .Stable)?
+            let a = next_ticket("/d/no")?
+            std.sim.Disk.crash(seed)
+            let b = next_ticket("/d/no")?
+            assert a == 10
+            assert b == 11
+        }
+    }
+}

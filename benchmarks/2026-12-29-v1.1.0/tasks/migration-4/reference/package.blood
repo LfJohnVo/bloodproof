@@ -1,0 +1,10 @@
+Package {
+    name: "jobtrace"
+    version: "0.5.0"
+    entry: "jobtrace.main"
+    toolchain: "0.0.26"
+    caps: [.Clock, .Env, .Random, .Stdio]
+    deps: [
+        Dep { name: "otel", source: .Blood, caps: [.Clock, .Env, .Random] }
+    ]
+}

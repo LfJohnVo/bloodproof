@@ -1,0 +1,29 @@
+namespace login
+
+struct Attempts { count: u64 = 0, locked_at: Option<i64> = .None }
+
+pub struct Lockout { limit: u64, pause_ns: i64, users: Map<str, Attempts> }
+
+pub fn Lockout.new(limit: u64, pause: std.time.Duration) -> Lockout {
+    Lockout { limit, pause_ns: pause.ns, users: Map.new<str, Attempts>() }
+}
+
+pub fn Lockout.is_locked(l: Lockout, user: str) -> bool needs { std.sys.Clock } {
+    if l.users.lookup(user) is .Some(a) && a.locked_at is .Some(at) {
+        return std.sys.Clock.wall().ns - at < l.pause_ns
+    }
+    false
+}
+
+pub fn Lockout.failed(mut l: Lockout, user: str) needs { std.sys.Clock } {
+    if l.is_locked(user) { return }
+    let a = l.users.lookup(user) ?? Attempts {}
+    if a.locked_at is .Some(_) { a = Attempts {} }
+    a.count += 1
+    if a.count >= l.limit { a.locked_at = .Some(std.sys.Clock.wall().ns) }
+    l.users.insert(user.clone(), move a)
+}
+
+pub fn Lockout.succeeded(mut l: Lockout, user: str) {
+    let _ = l.users.remove(user)
+}

@@ -1,0 +1,6 @@
+namespace tenancy
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let t = Tenant.Active { MAX_CONN: 8, TIMEOUT_MS: 250, ZONE: 3 }
+    std.sys.Stdio.write_out("${label(t)} ${plan_for(t)}\n")?
+}

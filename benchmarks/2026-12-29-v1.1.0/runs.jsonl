@@ -1,0 +1,8 @@
+{"area": "migration", "arm": "base", "model": "claude-sonnet-5-6", "minutes": 15.3, "commands": 44, "requests": 42, "output_tokens": 27327, "input_tokens": 84, "cache_write_tokens": 293089, "cache_read_tokens": 5378485}
+{"area": "migration", "arm": "type-o", "model": "claude-sonnet-5-6", "minutes": 18.2, "commands": 54, "requests": 49, "output_tokens": 25255, "input_tokens": 98, "cache_write_tokens": 264743, "cache_read_tokens": 6206016}
+{"area": "effects", "arm": "base", "model": "claude-sonnet-5-6", "minutes": 17.5, "commands": 47, "requests": 45, "output_tokens": 35837, "input_tokens": 90, "cache_write_tokens": 168551, "cache_read_tokens": 6334503}
+{"area": "effects", "arm": "type-o", "model": "claude-sonnet-5-6", "minutes": 10.4, "commands": 24, "requests": 25, "output_tokens": 24797, "input_tokens": 50, "cache_write_tokens": 120355, "cache_read_tokens": 2797487}
+{"area": "verification", "arm": "base", "model": "claude-sonnet-5-6", "minutes": 8.1, "commands": 18, "requests": 19, "output_tokens": 21144, "input_tokens": 38, "cache_write_tokens": 125893, "cache_read_tokens": 1899784}
+{"area": "verification", "arm": "type-o", "model": "claude-sonnet-5-6", "minutes": 9.2, "commands": 18, "requests": 18, "output_tokens": 25367, "input_tokens": 36, "cache_write_tokens": 115312, "cache_read_tokens": 1990085}
+{"area": "backend", "arm": "base", "model": "claude-sonnet-5-6", "minutes": 24.0, "commands": 56, "requests": 52, "output_tokens": 47991, "input_tokens": 104, "cache_write_tokens": 267211, "cache_read_tokens": 7434328}
+{"area": "backend", "arm": "type-o", "model": "claude-sonnet-5-6", "minutes": 21.1, "commands": 47, "requests": 46, "output_tokens": 43080, "input_tokens": 92, "cache_write_tokens": 272270, "cache_read_tokens": 6337693}

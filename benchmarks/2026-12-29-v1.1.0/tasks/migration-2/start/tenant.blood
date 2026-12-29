@@ -1,0 +1,57 @@
+namespace tenancy
+
+/// Values that mean "nobody set this": the deploy template writes them when a field is left empty.
+pub const MAX_CONN: u64 = 0
+pub const TIMEOUT_MS: u64 = 0
+pub const ZONE: u64 = 0
+
+pub const TRIAL_CONNS: u64 = 5
+pub const DEFAULT_TIMEOUT_MS: u64 = 30_000
+
+/// A tenant as the deploy template writes it. The fields of `Active` carry the template's names.
+@derive(Eq, Show)
+pub enum Tenant {
+    Trial,
+    Suspended { reason: str },
+    Active { MAX_CONN: u64, TIMEOUT_MS: u64, ZONE: u64 },
+}
+
+@derive(Eq, Show)
+pub enum Plan {
+    Refused,
+    /// The common pool, with the common timeout.
+    Shared,
+    /// The common pool, with a timeout of its own.
+    Tuned { timeout_ms: u64 },
+    /// Its own connections.
+    Dedicated { conns: u64, timeout_ms: u64 },
+}
+
+pub fn plan_for(t: Tenant) -> Plan {
+    match t {
+        .Suspended { .. } => .Refused
+        .Trial => .Dedicated { conns: TRIAL_CONNS, timeout_ms: DEFAULT_TIMEOUT_MS }
+        .Active { MAX_CONN, TIMEOUT_MS, .. } => .Shared
+        .Active { MAX_CONN, TIMEOUT_MS: ms, .. } => .Tuned { timeout_ms: ms }
+        .Active { MAX_CONN: conns, TIMEOUT_MS, .. } => .Dedicated { conns, timeout_ms: DEFAULT_TIMEOUT_MS }
+        .Active { MAX_CONN: conns, TIMEOUT_MS: ms, .. } => .Dedicated { conns, timeout_ms: ms }
+    }
+}
+
+/// The zone the tenant's traffic is pinned to. `None` lets the load balancer choose.
+pub fn pinned_zone(t: Tenant) -> Option<u64> {
+    if t is .Active { ZONE, .. } { return .None }
+    match t {
+        .Active { ZONE: zone, .. } => .Some(zone)
+        _ => .None
+    }
+}
+
+/// One word for the operator's list.
+pub fn label(t: Tenant) -> str {
+    match t {
+        .Suspended { .. } => "suspended"
+        .Active { MAX_CONN, .. } => "pooled"
+        _ => "reserved"
+    }
+}

@@ -1,0 +1,107 @@
+namespace recent
+
+/// The rules over one plain list, the entry used last at the end.
+struct HiddenPlain { capacity: u64, entries: Vec<(str, u64)> }
+
+fn HiddenPlain.find(p: HiddenPlain, key: str) -> Option<u64> {
+    for i in 0..p.entries.len() { if p.entries[i].0 == key { return .Some(i) } }
+    .None
+}
+
+fn HiddenPlain.remove(mut p: HiddenPlain, key: str) -> Option<u64> {
+    if p.find(key) is .Some(i) {
+        let value = p.entries[i].1
+        let _ = p.entries.remove(i) ?? ("", 0)
+        return .Some(value)
+    }
+    .None
+}
+
+fn HiddenPlain.get(mut p: HiddenPlain, key: str) -> Option<u64> {
+    if p.remove(key) is .Some(value) {
+        p.entries.push((key.clone(), value))
+        return .Some(value)
+    }
+    .None
+}
+
+fn HiddenPlain.put(mut p: HiddenPlain, key: str, value: u64) -> Option<str> {
+    if p.capacity == 0 { return .None }
+    let gone: Option<str> = .None
+    if p.remove(key) is .None && p.entries.len() == p.capacity {
+        gone = .Some(p.entries[0].0.clone())
+        let _ = p.entries.remove(0) ?? ("", 0)
+    }
+    p.entries.push((key.clone(), value))
+    gone
+}
+
+fn HiddenPlain.keys(p: HiddenPlain) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..p.entries.len() { out.push(p.entries[p.entries.len() - 1 - i].0.clone()) }
+    out
+}
+
+/// Plays `steps` calls taken from the digits of `path` against both, and says whether they agree.
+fn hidden_agree(capacity: u64, path: u64, steps: u64, names: [str]) -> bool {
+    let cache = Cache.new(capacity)
+    let plain = HiddenPlain { capacity, entries: [] }
+    let rest = path
+    for i in 0..steps {
+        let key = names[rest % 4 % names.len()].clone()
+        let op = rest / 4 % 4
+        rest = rest / 16
+        let same = match op {
+            0 => cache.get(key) == plain.get(key)
+            1 => cache.remove(key) == plain.remove(key)
+            _ => cache.put(key, i) == plain.put(key, i)
+        }
+        if !same || cache.keys() != plain.keys() || cache.len() != plain.entries.len() { return false }
+        for n in names {
+            let want: Option<u64> = if plain.find(n) is .Some(at) { .Some(plain.entries[at].1) } else { .None }
+            if cache.peek(n) != want { return false }
+        }
+    }
+    true
+}
+
+test "hidden: a new value for a key throws nothing out" {
+    let c = Cache.new(2)
+    assert c.put("a", 1) is .None
+    assert c.put("b", 2) is .None
+    assert c.put("a", 3) is .None
+    assert c.keys() == ["a", "b"]
+    assert c.put("c", 4) == .Some("b")
+    assert c.peek("a") == .Some(3)
+}
+
+test "hidden: a cache without room" {
+    let c = Cache.new(0)
+    assert c.put("a", 1) is .None
+    assert c.len() == 0
+    assert c.get("a") is .None
+    assert c.keys().len() == 0
+}
+
+test "hidden: a removed key leaves room" {
+    let c = Cache.new(2)
+    let _ = c.put("a", 1)
+    let _ = c.put("b", 2)
+    assert c.remove("a") == .Some(1)
+    assert c.remove("a") is .None
+    assert c.keys() == ["b"]
+    assert c.put("c", 3) is .None
+    assert c.put("d", 4) == .Some("b")
+}
+
+test "hidden: every course of three calls" {
+    for capacity in 0..3 { for path in 0..4096 { assert hidden_agree(capacity, path, 3, ["a", "b", "c"]) } }
+}
+
+test "hidden: many long courses" {
+    let seed = 99u64
+    for i in 0..1500 {
+        seed = std.u64.wrapping_add(std.u64.wrapping_mul(seed, 6_364_136_223_846_793_005), 1_442_695_040_888_963_407)
+        assert hidden_agree(i % 4, seed, 15, ["a", "b", "c", "d"])
+    }
+}

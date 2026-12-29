@@ -1,0 +1,851 @@
+diff --git b/backend-1/books_http.blood b/backend-1/books_http.blood
+new file mode 100644
+index 0000000..5b9b307
+--- /dev/null
++++ b/backend-1/books_http.blood
+@@ -0,0 +1,95 @@
++namespace shelf
++
++/// The reading list over HTTP. Unknown paths answer 404, and other methods on a path 405.
++pub layer Shelf.Http.App: http.App needs { Shelf } {
++    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
++        b.add(.Get, "/books", ROUTE_LIST)?
++        b.add(.Post, "/books", ROUTE_ADD)?
++        b.add(.Get, "/books/{id}", ROUTE_GET)?
++        b.add(.Delete, "/books/{id}", ROUTE_DISCARD)?
++        b.add(.Post, "/books/{id}/finish", ROUTE_FINISH)?
++    }
++
++    fn handle(mut req: http.Request) -> http.Response {
++        if http.unmatched_response(req) is .Some(answer) { return answer }
++        try {
++            match req.route_id() {
++                ROUTE_LIST => list_books(req)?,
++                ROUTE_ADD => add_book(req),
++                ROUTE_GET => http.Response.json(200, Shelf.get(book_id(req)?)?),
++                ROUTE_FINISH => {
++                    Shelf.finish(book_id(req)?)?
++                    http.Response.no_content()
++                },
++                ROUTE_DISCARD => {
++                    Shelf.discard(book_id(req)?)?
++                    http.Response.no_content()
++                },
++                _ => http.Response.status(404),
++            }
++        } catch {
++            std.NotFound {} => http.Response.status(404),
++            BadReadFilter {} => http.Response.status(400),
++        }
++    }
++}
++
++priv const ROUTE_LIST: u32 = 1
++priv const ROUTE_ADD: u32 = 2
++priv const ROUTE_GET: u32 = 3
++priv const ROUTE_FINISH: u32 = 4
++priv const ROUTE_DISCARD: u32 = 5
++
++/// The query is malformed, or `read` is not one `true` or `false`.
++@derive(Copy)
++priv struct BadReadFilter {}
++
++priv fn read_filter(req: http.Request) -> Option<bool> fails { BadReadFilter } {
++    let pairs: Vec<(str, str)> = try {
++        http.parse_query_pairs(std.bytes.to_str(req.query())?)?
++    } catch {
++        std.Malformed { .. } => fail BadReadFilter {},
++        _ => fail BadReadFilter {},
++    }
++    let read: Option<bool> = .None
++    for pair in pairs {
++        if pair.0 == "read" {
++            if read.is_some() { fail BadReadFilter {} }
++            if pair.1 == "true" {
++                read = .Some(true)
++            } else if pair.1 == "false" {
++                read = .Some(false)
++            } else {
++                fail BadReadFilter {}
++            }
++        }
++    }
++    read
++}
++
++priv fn list_books(req: http.Request) -> http.Response needs { Shelf } fails { BadReadFilter } {
++    http.Response.json(200, Shelf.list(read_filter(req)?))
++}
++
++/// The id in the path. Anything but decimal digits names no book.
++priv fn book_id(req: http.Request) -> u64 fails { std.NotFound } {
++    let .Some(text) = req.param(0) else { fail std.NotFound {} }
++    if text.starts_with("+") { fail std.NotFound {} }
++    try {
++        std.num.parse_u64(text)?
++    } catch {
++        std.Malformed { .. } => fail std.NotFound {},
++        std.Overflow { .. } => fail std.NotFound {},
++    }
++}
++
++priv fn add_book(req: http.Request) -> http.Response needs { Shelf } {
++    try {
++        let book: NewBook = std.json.decode<NewBook>(std.bytes.to_str(req.body_bytes())?)?
++        http.Response.json(201, Shelf.add(book)?)
++    } catch {
++        std.Malformed { .. } => http.Response.status(422),
++        std.json.Bad { .. } => http.Response.status(422),
++        BadBook {} => http.Response.status(422),
++    }
++}
+diff --git b/backend-1/books_http_tests.blood b/backend-1/books_http_tests.blood
+new file mode 100644
+index 0000000..4ce2ecd
+--- /dev/null
++++ b/backend-1/books_http_tests.blood
+@@ -0,0 +1,38 @@
++namespace shelf
++
++priv fn text(res: http.Response) -> str {
++    res.body.as_bytes().to_str() ?? ""
++}
++
++test "books over HTTP" {
++    provide { Shelf.Memory, Shelf.Http.App } {
++        assert text(http.call(.Get, "/books")) == "[]"
++        let made = http.call(.Post, "/books", "", r#"{"title":"Dune","year":1965}"#)
++        assert made.status == 201
++        assert text(made) == r#"{"id":1,"title":"Dune","year":1965,"read":false}"#
++        assert http.call(.Post, "/books", "", r#"{"title":" ","year":1965}"#).status == 422
++        assert http.call(.Post, "/books", "", "nope").status == 422
++        assert http.call(.Post, "/books").status == 422
++        assert http.call(.Get, "/books/1").status == 200
++        assert http.call(.Post, "/books/1/finish").status == 204
++        assert text(http.call(.Post, "/books/1/finish")) == ""
++        assert text(http.call(.Get, "/books?read=false")) == "[]"
++        assert http.call(.Get, "/books?read=true").status == 200
++        for target in ["/books?read=yes", "/books?read=", "/books?read", "/books?read=true&read=false", "/books?read=%zz"] {
++            assert http.call(.Get, target).status == 400
++        }
++        for target in ["/books/2", "/books/x", "/books/+1", "/books/-1", "/books/99999999999999999999", "/books/", "/books/1/", "/books//finish", "/book", "/", "/books/1/x"] {
++            let res = http.call(.Get, target)
++            dbg((target.clone(), res.status))
++        }
++        let put = http.call(.Put, "/books")
++        dbg((put.status, put.headers.clone()))
++        let one = http.call(.Put, "/books/1")
++        dbg((one.status, one.headers.clone()))
++        let fin = http.call(.Get, "/books/1/finish")
++        dbg((fin.status, fin.headers.clone()))
++        assert http.call(.Delete, "/books/1").status == 204
++        assert http.call(.Delete, "/books/1").status == 404
++        assert text(http.call(.Get, "/books")) == "[]"
++    }
++}
+diff --git b/backend-2/purse.blood b/backend-2/purse.blood
+new file mode 100644
+index 0000000..eac782f
+--- /dev/null
++++ b/backend-2/purse.blood
+@@ -0,0 +1,73 @@
++namespace purse
++
++/// The id is already in use.
++pub struct Taken {}
++
++/// There is no account with this id.
++pub struct NoAccount { pub id: str }
++
++/// The sender has only this many points.
++pub struct TooFewPoints { pub points: i64 }
++
++/// The gift is not above 0 points, or goes to its own sender.
++pub struct BadGift {}
++
++/// One move as seen from one account.
++@derive(Eq, Show, sql.Row)
++pub struct Line {
++    pub move_id: i64
++    pub other: str
++    pub points: i64
++    pub note: str
++}
++
++/// Adds an account with its first points.
++pub fn open(id: str, points: i64) needs { sql.Db } fails { Taken, sql.Error } {
++    let added: i64 = sql"INSERT INTO accounts(id, points) VALUES($id, $points) ON CONFLICT(id) DO NOTHING".exec()?
++    if added == 0 { fail Taken {} }
++}
++
++/// The points of an account.
++pub fn points_of(id: str) -> i64 needs { sql.Db } fails { NoAccount, sql.Error } {
++    let found: Option<i64> = sql"SELECT points FROM accounts WHERE id = $id".scalar_opt<i64>()?
++    let .Some(points) = found else { fail NoAccount { id: id.clone() } }
++    points
++}
++
++/// Moves `points` from `sender` to `receiver` in one transaction and returns the id of the move.
++pub fn give(sender: str, receiver: str, points: i64, note: str) -> i64
++    needs { sql.Db } fails { BadGift, NoAccount, TooFewPoints, sql.Error } {
++    if points <= 0 || sender == receiver { fail BadGift {} }
++    // The write lock is taken up front, so the balance cannot change after it is checked.
++    sql.tx_write { mut tx: sql.Tx =>
++        let had: Option<i64> = tx.scalar_opt<i64>(sql"SELECT points FROM accounts WHERE id = $sender")?
++        let .Some(balance) = had else { fail NoAccount { id: sender.clone() } }
++        let there: Option<i64> = tx.scalar_opt<i64>(sql"SELECT points FROM accounts WHERE id = $receiver")?
++        if there.is_none() { fail NoAccount { id: receiver.clone() } }
++        if balance < points { fail TooFewPoints { points: balance } }
++        let _ = tx.exec(sql"UPDATE accounts SET points = points - $points WHERE id = $sender")?
++        let _ = tx.exec(sql"UPDATE accounts SET points = points + $points WHERE id = $receiver")?
++        let row: MoveId = tx.returning_one<MoveId>(sql"INSERT INTO moves(sender, receiver, points, note) VALUES($sender, $receiver, $points, $note) RETURNING id")?
++        row.id
++    }?
++}
++
++/// The moves of an account, newest first: at most `limit`, all with an id below `before`.
++pub fn lines(id: str, before: Option<i64>, limit: u64) -> Vec<Line>
++    needs { sql.Db } fails { sql.Error } {
++    // SQL integers are signed: no table holds more rows than `std.i64.MAX`.
++    let most: i64 = if limit > std.i64.MAX.to_u64() { std.i64.MAX } else { limit.to_i64() }
++    sql"SELECT id AS move_id,
++            CASE WHEN sender = $id THEN receiver ELSE sender END AS other,
++            CASE WHEN sender = $id THEN -points ELSE points END AS points,
++            note
++        FROM moves
++        WHERE (sender = $id OR receiver = $id) AND ($before IS NULL OR id < $before)
++        ORDER BY id DESC
++        LIMIT $most".query_as<Line>()?
++}
++
++@derive(sql.Row)
++priv struct MoveId {
++    id: i64
++}
+diff --git b/backend-2/purse_tests.blood b/backend-2/purse_tests.blood
+new file mode 100644
+index 0000000..45c5dc2
+--- /dev/null
++++ b/backend-2/purse_tests.blood
+@@ -0,0 +1,78 @@
++namespace purse
++
++priv fn seed() needs { sql.Db } fails { sql.Error, Taken } {
++    create_tables()?
++    open("ann", 10)?
++    open("bo'; DROP TABLE accounts; --", 5)?
++}
++
++test "give and read back" {
++    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
++        seed()?
++        let bo: str = "bo'; DROP TABLE accounts; --"
++        assert try { open("ann", 99)?; false } catch { Taken {} => true, _ => ? }
++        assert points_of("ann")? == 10
++        let first: i64 = give("ann", bo, 4, "a\0b $$x ? 'q'")?
++        let second: i64 = give(bo, "ann", 1, "")?
++        assert points_of("ann")? == 7
++        assert points_of(bo)? == 8
++        let all: Vec<Line> = lines("ann", .None, std.u64.MAX)?
++        assert all.len() == 2
++        assert all[0].move_id == second && all[0].points == 1 && all[0].other == bo
++        assert all[1].points == -4 && all[1].note == "a\0b $$x ? 'q'"
++        let older: Vec<Line> = lines("ann", .Some(second), 5)?
++        assert older.len() == 1 && older[0].move_id == first
++        assert lines("ann", .None, 0)?.len() == 0
++        assert lines("nobody", .None, 5)?.len() == 0
++    }
++}
++
++test "refusals in order" {
++    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
++        seed()?
++        let got: str = try {
++            let _ = give("x", "x", 1, "")?
++            "given"
++        } catch {
++            BadGift {} => "bad",
++            NoAccount { id } => id.clone(),
++            TooFewPoints { .. } => "few",
++            _ => ?
++        }
++        assert got == "bad"
++        let missing: str = try {
++            let _ = give("ann", "zed", 100, "")?
++            "given"
++        } catch {
++            NoAccount { id } => id.clone(),
++            _ => ?
++        }
++        assert missing == "zed"
++        let had: i64 = try {
++            let _ = give("ann", "bo'; DROP TABLE accounts; --", 11, "")?
++            0
++        } catch {
++            TooFewPoints { points } => points,
++            _ => ?
++        }
++        assert had == 10
++    }
++}
++
++test "a refused statement undoes the whole gift" {
++    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
++        seed()?
++        sql.exec_script("CREATE TRIGGER no_moves BEFORE INSERT ON moves BEGIN SELECT RAISE(ABORT, 'no'); END")?
++        assert try {
++            let _ = give("ann", "bo'; DROP TABLE accounts; --", 1, "")?
++            false
++        } catch {
++            sql.Error.Constraint => true,
++            _ => ?
++        }
++        assert points_of("ann")? == 10
++        sql.exec_script("DROP TRIGGER no_moves")?
++        let _ = give("ann", "bo'; DROP TABLE accounts; --", 1, "")?
++        assert points_of("ann")? == 9
++    }
++}
+diff --git b/backend-3/desk.blood b/backend-3/desk.blood
+new file mode 100644
+index 0000000..c5504c0
+--- /dev/null
++++ b/backend-3/desk.blood
+@@ -0,0 +1,94 @@
++namespace orders
++
++/// Takes each key to the kitchen once. A result is kept for 24 hours and given again to a
++/// repeated request. Nothing here outlives the process.
++pub layer Desk.Once: Desk needs { Kitchen, std.sys.Clock } {
++    let book: std.sync.Shared<std.sync.Mutex<Book>> =
++        std.sync.Shared.new_mutex<Book>(Book { slips: Map.new(), sweep_at: SWEEP_MIN })
++
++    fn request(key: str, order: Order) -> Reply { serve(book, key, order) }
++}
++
++priv fn serve(book: view std.sync.Shared<std.sync.Mutex<Book>>, key: str, order: Order) -> Reply
++    needs { Kitchen, std.sys.Clock }
++{
++    let now: u64 = std.sys.Clock.now()
++    // Looking the key up and claiming it happen under one lock, so one request wins.
++    let known: Option<Reply> = std.sync.Shared.with_mutex(book, { mut b => claim(mut b, key, order, now) })
++    if known is .Some(reply) { return reply.clone() }
++    // The lock is not held here: other requests never wait for this order.
++    try {
++        let ticket: Ticket = Kitchen.place(order)?
++        let at: u64 = std.sys.Clock.now()
++        std.sync.Shared.with_mutex(book, { mut b => keep(mut b, key, order, .Placed(ticket.clone()), at) })
++        Reply.Placed { ticket, again: false }
++    } catch {
++        SoldOut {} => {
++            let at: u64 = std.sys.Clock.now()
++            std.sync.Shared.with_mutex(book, { mut b => keep(mut b, key, order, .SoldOut, at) })
++            Reply.SoldOut { again: false }
++        },
++        NoAnswer {} => {
++            std.sync.Shared.with_mutex(book, { mut b => forget(mut b, key) })
++            Reply.NoAnswer
++        },
++    }
++}
++
++priv const KEPT_NS: u64 = 86_400_000_000_000
++priv const SWEEP_MIN: u64 = 64
++
++priv enum Outcome {
++    InKitchen
++    Placed(Ticket)
++    SoldOut
++}
++
++/// What is known about one key: the order that came first with it, and how far that order got.
++/// `at` is when the kitchen gave its result.
++priv struct Slip {
++    order: Order
++    outcome: Outcome
++    at: u64
++}
++
++priv struct Book {
++    slips: Map<str, Slip>
++    sweep_at: u64
++}
++
++priv fn expired(slip: Slip, now: u64) -> bool {
++    // `now` can be older than `at`: it is read before the lock is taken.
++    !(slip.outcome is .InKitchen) && now >= slip.at && now - slip.at >= KEPT_NS
++}
++
++/// The reply for a key that is known. For a new key, `.None`, and the key is marked as being in
++/// the kitchen.
++priv fn claim(mut b: Book, key: str, order: Order, now: u64) -> Option<Reply> {
++    if b.slips.get_view(key) is .Some(slip) && !expired(slip, now) {
++        if slip.order != order { return .Some(.KeyInUse) }
++        return .Some(match slip.outcome {
++            .InKitchen => Reply.Running,
++            .Placed(ticket) => Reply.Placed { ticket: ticket.clone(), again: true },
++            .SoldOut => Reply.SoldOut { again: true },
++        })
++    }
++    sweep(mut b, now)
++    b.slips.insert(key.clone(), Slip { order: order.clone(), outcome: .InKitchen, at: 0 })
++    .None
++}
++
++priv fn keep(mut b: Book, key: str, order: Order, move outcome: Outcome, at: u64) {
++    b.slips.insert(key.clone(), Slip { order: order.clone(), outcome, at })
++}
++
++priv fn forget(mut b: Book, key: str) {
++    let _ = b.slips.remove(key)
++}
++
++/// Drops the expired slips. It runs when the book has doubled, so the cost per order stays flat.
++priv fn sweep(mut b: Book, now: u64) {
++    if b.slips.len() < b.sweep_at { return }
++    b.slips.retain({ _, slip => !expired(slip, now) })
++    b.sweep_at = b.slips.len() * 2 + SWEEP_MIN
++}
+diff --git b/backend-3/desk_tests.blood b/backend-3/desk_tests.blood
+new file mode 100644
+index 0000000..6cb3e4c
+--- /dev/null
++++ b/backend-3/desk_tests.blood
+@@ -0,0 +1,78 @@
++namespace orders
++
++priv shareable service KitchenCtl {
++    fn calls() -> u64
++    fn open_gate()
++}
++
++/// Answers by the name of the dish. "slow" waits until the test opens the gate.
++priv layer TestKitchen: Kitchen, KitchenCtl needs { std.sys.Clock } {
++    let count: std.sync.Atomic<u64> = std.sync.Atomic.new<u64>(0)
++    let gate: std.sync.Atomic<bool> = std.sync.Atomic.new<bool>(false)
++
++    fn calls() -> u64 { count.load(std.sync.Ordering.SeqCst) }
++
++    fn open_gate() { gate.store(true, std.sync.Ordering.SeqCst) }
++
++    fn place(order: Order) -> Ticket fails { SoldOut, NoAnswer } {
++        let number: u64 = count.fetch_add(1, std.sync.Ordering.SeqCst) + 1
++        if order.dish == "gone" { fail SoldOut {} }
++        if order.dish == "mute" { fail NoAnswer {} }
++        if order.dish == "slow" {
++            while !gate.load(std.sync.Ordering.SeqCst) { std.sys.Clock.sleep(std.time.millis(1)) }
++        }
++        Ticket { number, dish: order.dish.clone(), count: order.count }
++    }
++}
++
++test "results are kept for a day" {
++    provide { std.sys.Clock.Test, TestKitchen, Desk.Once } {
++        let soup = Order { dish: "soup", count: 2 }
++        let ticket = Ticket { number: 1, dish: "soup", count: 2 }
++        assert Desk.request("a", soup) == Reply.Placed { ticket: ticket.clone(), again: false }
++        assert Desk.request("a", soup) == Reply.Placed { ticket: ticket.clone(), again: true }
++        assert Desk.request("a", Order { dish: "soup", count: 3 }) == Reply.KeyInUse
++        let gone = Order { dish: "gone", count: 1 }
++        assert Desk.request("b", gone) == Reply.SoldOut { again: false }
++        assert Desk.request("b", gone) == Reply.SoldOut { again: true }
++        let mute = Order { dish: "mute", count: 1 }
++        assert Desk.request("c", mute) == Reply.NoAnswer
++        assert Desk.request("c", mute) == Reply.NoAnswer
++        assert KitchenCtl.calls() == 4
++        std.sys.Clock.sleep(std.time.seconds(86_399))
++        assert Desk.request("a", soup) == Reply.Placed { ticket, again: true }
++        std.sys.Clock.sleep(std.time.seconds(1))
++        let next = Ticket { number: 5, dish: "soup", count: 3 }
++        assert Desk.request("a", Order { dish: "soup", count: 3 }) == Reply.Placed { ticket: next, again: false }
++    }
++}
++
++test "an order in the kitchen holds nobody up" {
++    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock, TestKitchen, Desk.Once } {
++        scope {
++            let slow = fork { Desk.request("s", Order { dish: "slow", count: 1 }) }
++            while KitchenCtl.calls() == 0 { std.sys.Clock.sleep(std.time.millis(1)) }
++            assert Desk.request("s", Order { dish: "slow", count: 1 }) == Reply.Running
++            assert Desk.request("s", Order { dish: "slow", count: 2 }) == Reply.KeyInUse
++            let ticket = Ticket { number: 2, dish: "soup", count: 1 }
++            assert Desk.request("t", Order { dish: "soup", count: 1 }) == Reply.Placed { ticket, again: false }
++            KitchenCtl.open_gate()
++            let first: Reply = std.tasks.Task.join_ok(move slow)
++            assert first == Reply.Placed { ticket: Ticket { number: 1, dish: "slow", count: 1 }, again: false }
++        }
++        assert KitchenCtl.calls() == 2
++    }
++}
++
++test "the same new key at once reaches the kitchen once" {
++    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock, TestKitchen, Desk.Once } {
++        for round in 0..50 {
++            let key: str = "k$round"
++            let _ = std.tasks.par_map<u64, u64>([0u64, 1, 2, 3, 4, 5, 6, 7], { _ =>
++                let _ = Desk.request(key, Order { dish: "soup", count: 1 })
++                0
++            })
++        }
++        assert KitchenCtl.calls() == 50
++    }
++}
+diff --git b/backend-4/gateway.blood b/backend-4/gateway.blood
+new file mode 100644
+index 0000000..5db5e4f
+--- /dev/null
++++ b/backend-4/gateway.blood
+@@ -0,0 +1,84 @@
++namespace rates
++
++/// `GET /rates/{currency}`: asks the bank, retrying while the client still waits.
++pub layer Gateway.App: http.App needs { Bank, std.sys.Clock, std.tasks.Tasks } {
++    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
++        b.add(http.Method.Get, "/rates/{currency}", 0)?
++    }
++
++    fn handle(mut req: http.Request) -> http.Response {
++        let start: u64 = std.sys.Clock.now()
++        if req.route_id() == http.NO_ROUTE { return http.Response.status(404) }
++        let .Some(currency) = req.param(0) else { return http.Response.status(404) }
++        let .Some(timeout_ms) = client_timeout_ms(req) else { return http.Response.status(400) }
++        let deadline: u64 = start + timeout_ms * NS_PER_MS
++        let now: u64 = std.sys.Clock.now()
++        if now >= deadline { return http.Response.status(504) }
++        try {
++            with_timeout(std.time.nanos(deadline - now)) {
++                ask_bank(currency, deadline)
++            }
++        } catch {
++            std.tasks.Timeout { .. } => http.Response.status(504),
++        }
++    }
++}
++
++priv const NS_PER_MS: u64 = 1_000_000
++priv const DEFAULT_TIMEOUT_MS: u64 = 2000
++priv const MAX_TIMEOUT_MS: u64 = 10000
++priv const MAX_CALLS: u64 = 4
++
++@derive(std.Json)
++priv struct RateBody {
++    currency: str
++    rate: u64
++}
++
++/// The time the client waits, or `.None` when `X-Timeout-Ms` is not a number from 1 to 10000.
++priv fn client_timeout_ms(req: http.Request) -> Option<u64> {
++    let raw: [u8] = req.rx.view_of()
++    let span: std.bytes.Span = try {
++        http.header(raw, req.head, "X-Timeout-Ms")?
++    } catch {
++        NotFound {} => return .Some(DEFAULT_TIMEOUT_MS),
++    }
++    let off: u64 = span.off.to_u64()
++    let end: u64 = off + span.len.to_u64()
++    if end > raw.len() { return .None }
++    let ms: u64 = 0
++    for i in off..end {
++        let c: u8 = raw[i]
++        if c < '0' || c > '9' { return .None }
++        ms = ms * 10 + (c - '0').to_u64()
++        if ms > MAX_TIMEOUT_MS { return .None }
++    }
++    if ms == 0 { .None } else { .Some(ms) }
++}
++
++/// Calls the bank at most `MAX_CALLS` times. `deadline` is a `std.sys.Clock.now` reading.
++priv fn ask_bank(currency: str, deadline: u64) -> http.Response needs { Bank, std.sys.Clock } {
++    loop (call: u64 = 1) {
++        if std.sys.Clock.now() >= deadline { return http.Response.status(504) }
++        let wait_ms: u64 = 0
++        try {
++            let rate: u64 = Bank.rate(currency)?
++            if std.sys.Clock.now() >= deadline { return http.Response.status(504) }
++            return http.Response.json(200, RateBody { currency: currency.clone(), rate })
++        } catch {
++            Unknown {} => {
++                let status: u16 = if std.sys.Clock.now() >= deadline { 504 } else { 404 }
++                return http.Response.status(status)
++            },
++            Down {} => { wait_ms = 100 << (call - 1) },
++            Busy { wait_ms: asked } => { wait_ms = asked },
++        }
++        let now: u64 = std.sys.Clock.now()
++        if now >= deadline { return http.Response.status(504) }
++        if call == MAX_CALLS { return http.Response.status(503) }
++        // The wait must end before the deadline; dividing keeps a huge `wait_ms` from overflowing.
++        if wait_ms > (deadline - now - 1) / NS_PER_MS { return http.Response.status(504) }
++        std.sys.Clock.sleep(std.time.nanos(wait_ms * NS_PER_MS))
++        continue(call + 1)
++    }
++}
+diff --git b/backend-4/gateway_tests.blood b/backend-4/gateway_tests.blood
+new file mode 100644
+index 0000000..21131c4
+--- /dev/null
++++ b/backend-4/gateway_tests.blood
+@@ -0,0 +1,67 @@
++namespace rates
++
++priv layer ScriptBank(script: u64, delay_ms: u64, coop: bool): Bank needs { std.sys.Clock, std.tasks.Tasks } {
++    fn rate(currency: str) -> u64 fails { Unknown, Down, Busy } {
++        if coop {
++            try { std.tasks.sleep(std.time.nanos(delay_ms * 1_000_000))? } catch { std.tasks.Cancelled {} => { fail Down {} } }
++        } else {
++            std.sys.Clock.sleep(std.time.nanos(delay_ms * 1_000_000))
++        }
++        if script == 1 { fail Down {} }
++        if script == 2 { fail Busy { wait_ms: std.u64.MAX } }
++        if script == 3 { fail Unknown {} }
++        108
++    }
++}
++
++priv fn run(script: u64, delay: u64, coop: bool, headers: str) -> (u16, u64) needs { std.tasks.Tasks, std.sys.Clock } {
++    provide { ScriptBank(script, delay, coop), Gateway.App } {
++        let before: u64 = std.sys.Clock.now()
++        let res: http.Response = http.call(.Get, "/rates/EUR", headers)
++        (res.status, (std.sys.Clock.now() - before) / 1_000_000)
++    }
++}
++
++test "a rate" {
++    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock } {
++        let got = run(0, 5, true, "")
++        assert got.0 == 200
++        assert got.1 == 5
++    }
++}
++
++test "the client's time ends a busy call" {
++    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock } {
++        let got = run(0, 3000, true, "X-Timeout-Ms: 50")
++        assert got.0 == 504
++        assert got.1 == 50
++    }
++}
++
++test "four calls, then 503" {
++    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock } {
++        let got = run(1, 0, true, "")
++        assert got.0 == 503
++        assert got.1 == 700
++    }
++}
++
++test "a wait that does not fit is not started" {
++    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock } {
++        let at_end = run(1, 0, true, "X-Timeout-Ms: 700")
++        assert at_end.0 == 504
++        assert at_end.1 == 300
++        let huge = run(2, 0, true, "")
++        assert huge.0 == 504
++        assert huge.1 == 0
++    }
++}
++
++test "unknown currency and bad timeout" {
++    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock } {
++        assert run(3, 0, true, "").0 == 404
++        for headers in ["X-Timeout-Ms: 0", "X-Timeout-Ms: 10001", "X-Timeout-Ms: +5", "X-Timeout-Ms:"] {
++            assert run(0, 0, true, headers).0 == 400
++        }
++    }
++}
+diff --git b/backend-5/metered.blood b/backend-5/metered.blood
+new file mode 100644
+index 0000000..1d5f3b6
+--- /dev/null
++++ b/backend-5/metered.blood
+@@ -0,0 +1,130 @@
++namespace meter
++
++/// Counts and times the requests of the app inside, and serves the numbers at `GET /metrics`.
++///
++/// `GET /metrics` is answered here and not registered as a route: a registered static route
++/// would take `/metrics` away from a `/{page}` route of the app inside for the other methods.
++pub layer Metered: http.App needs { http.App, std.sys.Clock } {
++    let store: std.sync.Mutex<Stats> = std.sync.Mutex.new(Stats { requests: [], times: [] })
++
++    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
++        http.App.routes(mut b)?
++    }
++
++    fn handle(mut req: http.Request) -> http.Response {
++        if is_metrics_path(req.path()) {
++            if req.method() is .Get {
++                let text: str = store.with { mut s => render(s) }
++                return http.Response.text(200, move text)
++            }
++            // `GET` is a route here, so any other method that fits nothing is a wrong method.
++            if req.match_status == 404 && !(req.method() is .Head) {
++                req.match_status = 405
++                req.allow = "GET"
++            }
++        }
++        let route: str = route_label(req)
++        let method: str = http.method_name(req.method())
++        let before: u64 = std.sys.Clock.now()
++        let res: http.Response = http.App.handle(mut req)
++        let ms: u64 = (std.sys.Clock.now() - before) / 1_000_000
++        let status: u16 = res.status
++        store.with { mut s => record(mut s, route, method, status, ms) }
++        res
++    }
++}
++
++priv struct RequestCount {
++    route: str
++    method: str
++    status: u16
++    count: u64
++}
++
++priv struct RouteTimes {
++    route: str
++    le10: u64 = 0
++    le100: u64 = 0
++    le1000: u64 = 0
++    count: u64 = 0
++    sum: u64 = 0
++}
++
++priv struct Stats {
++    requests: Vec<RequestCount>
++    times: Vec<RouteTimes>
++}
++
++priv fn is_metrics_path(path: [u8]) -> bool {
++    let want: str = "/metrics"
++    if path.len() != want.len() { return false }
++    for i in 0..want.len() {
++        if path[i] != want.byte(i) { return false }
++    }
++    true
++}
++
++/// The pattern the matched route was added with, or `none`.
++priv fn route_label(req: http.Request) -> str {
++    if req.route_pattern() is .Some(pattern) { pattern.to_owned() } else { "none" }
++}
++
++priv fn record(mut s: Stats, route: str, method: str, status: u16, ms: u64) {
++    count_request(mut s.requests, route, method, status)
++    time_request(mut s.times, route, ms)
++}
++
++priv fn count_request(mut rows: Vec<RequestCount>, route: str, method: str, status: u16) {
++    for row in mut rows {
++        if row.route == route && row.method == method && row.status == status {
++            row.count += 1
++            return
++        }
++    }
++    rows.push(RequestCount { route: route.clone(), method: method.clone(), status, count: 1 })
++    rows.sort_by({ a, b => a.route.cmp(b.route).then(a.method.cmp(b.method)).then(a.status.cmp(b.status)) })
++}
++
++priv fn time_request(mut rows: Vec<RouteTimes>, route: str, ms: u64) {
++    for row in mut rows {
++        if row.route == route {
++            add_time(mut row, ms)
++            return
++        }
++    }
++    let row: RouteTimes = RouteTimes { route: route.clone() }
++    add_time(mut row, ms)
++    rows.push(move row)
++    rows.sort_by({ a, b => a.route.cmp(b.route) })
++}
++
++priv fn add_time(mut row: RouteTimes, ms: u64) {
++    if ms <= 10 { row.le10 += 1 }
++    if ms <= 100 { row.le100 += 1 }
++    if ms <= 1000 { row.le1000 += 1 }
++    row.count += 1
++    row.sum += ms
++}
++
++/// A label value in the text format: `\`, `"` and newlines are escaped.
++priv fn label(value: str) -> str {
++    value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n")
++}
++
++priv fn render(s: Stats) -> str {
++    let out: str = "# TYPE http_requests_total counter\n"
++    for row in s.requests {
++        out.push("http_requests_total{route=\"${label(row.route)}\",method=\"${row.method}\",status=\"${row.status}\"} ${row.count}\n")
++    }
++    out.push("# TYPE http_request_ms histogram\n")
++    for row in s.times {
++        let route: str = label(row.route)
++        out.push("http_request_ms_bucket{route=\"$route\",le=\"10\"} ${row.le10}\n")
++        out.push("http_request_ms_bucket{route=\"$route\",le=\"100\"} ${row.le100}\n")
++        out.push("http_request_ms_bucket{route=\"$route\",le=\"1000\"} ${row.le1000}\n")
++        out.push("http_request_ms_bucket{route=\"$route\",le=\"+Inf\"} ${row.count}\n")
++        out.push("http_request_ms_sum{route=\"$route\"} ${row.sum}\n")
++        out.push("http_request_ms_count{route=\"$route\"} ${row.count}\n")
++    }
++    out
++}
+diff --git b/backend-5/metered_tests.blood b/backend-5/metered_tests.blood
+new file mode 100644
+index 0000000..5e7359f
+--- /dev/null
++++ b/backend-5/metered_tests.blood
+@@ -0,0 +1,54 @@
++namespace meter
++
++priv layer Slow: http.App needs { std.sys.Clock } {
++    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
++        b.add(.Get, "/{page}", 1)?
++    }
++
++    fn handle(mut req: http.Request) -> http.Response {
++        if http.unmatched_response(req) is .Some(answer) { return answer }
++        std.sys.Clock.sleep(std.time.nanos(10_999_999))
++        http.Response.text(200, "ok")
++    }
++}
++
++priv fn metrics() -> str needs { http.App } {
++    let res: http.Response = http.call(.Get, "/metrics")
++    assert res.status == 200
++    assert res.content_type == "text/plain"
++    res.body.as_bytes().to_str() ?? ""
++}
++
++test "the numbers" {
++    provide { Hello.App, std.sys.Clock.Test, Metered } {
++        assert metrics() == "# TYPE http_requests_total counter\n# TYPE http_request_ms histogram\n"
++        let _ = http.call(.Get, "/hello/ann")
++        let _ = http.call(.Get, "/hello/bob")
++        let _ = http.call(.Post, "/hello/ann")
++        let _ = http.call(.Get, "/bye")
++        let _ = http.call(.Delete, "/hello/ann")
++        let text: str = metrics()
++        dbg(text.clone())
++        assert text.contains("http_requests_total{route=\"/hello/{name}\",method=\"GET\",status=\"200\"} 2\n")
++        assert text.contains("http_requests_total{route=\"none\",method=\"DELETE\",status=\"405\"} 1\n")
++        assert text.contains("http_request_ms_count{route=\"/hello/{name}\"} 3\n")
++    }
++}
++
++test "times are whole milliseconds, and a catch-all route stays as it was" {
++    provide { std.sys.Clock.Test, Slow, Metered } {
++        assert http.call(.Get, "/a").status == 200
++        assert http.call(.Post, "/metrics").status == 405
++        assert http.call(.Put, "/hello").status == 405
++        let text: str = metrics()
++        assert text.contains("http_request_ms_bucket{route=\"/{page}\",le=\"10\"} 1\n")
++        assert text.contains("http_request_ms_sum{route=\"/{page}\"} 10\n")
++    }
++}
++
++test "other methods on /metrics are a wrong method" {
++    provide { Hello.App, std.sys.Clock.Test, Metered } {
++        assert http.call(.Post, "/metrics").status == 405
++        assert metrics().contains("{route=\"none\",method=\"POST\",status=\"405\"} 1\n")
++    }
++}

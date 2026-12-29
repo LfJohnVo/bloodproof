@@ -1,0 +1,9 @@
+namespace telemetry
+
+pub fn main() needs { std.sys.Stdio } fails { std.sys.IoError } {
+    let readings = [
+        Reading { sensor: 7, at_ms: 1_000, value: -12, label: "inlet" },
+        Reading { sensor: 9, at_ms: 1_250, value: 40, label: "outlet" },
+    ]
+    std.sys.Stdio.write_out("${dump_hex(encode_frame(1, readings))}\n")?
+}

@@ -1,0 +1,5 @@
+namespace srcscan
+
+pub fn main() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    std.sys.Stdio.write_out(outline(Query { root: ".", suffix: ".blood" }))?
+}

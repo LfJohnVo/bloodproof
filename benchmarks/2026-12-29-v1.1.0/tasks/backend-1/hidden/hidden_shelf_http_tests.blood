@@ -1,0 +1,85 @@
+namespace shelf
+
+fn hidden_body_of(r: http.Response) -> str { r.body.as_bytes().to_str() ?? "?" }
+
+fn hidden_post_book(body: str) -> http.Response needs { http.App } { http.call(.Post, "/books", "", body) }
+
+fn hidden_add(title: str, year: u64) -> Book needs { http.App } fails { std.json.Bad } {
+    let r = hidden_post_book("{\"title\":\"${title}\",\"year\":${year}}")
+    assert r.status == 201
+    std.json.decode<Book>(hidden_body_of(r))?
+}
+
+fn hidden_titles(target: str) -> Vec<str> needs { http.App } fails { std.json.Bad } {
+    let r = http.call(.Get, target)
+    assert r.status == 200
+    let out: Vec<str> = []
+    for b in std.json.decode<Vec<Book>>(hidden_body_of(r))? { out.push(b.title.clone()) }
+    out
+}
+
+test "hidden: add and read a book" {
+    provide { Shelf.Memory, Shelf.Http.App } {
+        let want = Book { id: 1, title: "Dune", year: 1965, read: false }
+        assert hidden_add("Dune", 1965)? == want
+        let r = http.call(.Get, "/books/1")
+        assert r.status == 200
+        assert std.text.starts_with(r.content_type, "application/json")
+        assert std.json.decode<Book>(hidden_body_of(r))? == want
+        assert Shelf.get(1)? == want
+    }
+}
+
+test "hidden: the list and its filter" {
+    provide { Shelf.Memory, Shelf.Http.App } {
+        assert hidden_titles("/books")?.len() == 0
+        let _ = hidden_add("Dune", 1965)?
+        let _ = hidden_add("Emma", 1815)?
+        let _ = hidden_add("Ulysses", 1922)?
+        Shelf.finish(2)?
+        assert hidden_titles("/books")? == ["Dune", "Emma", "Ulysses"]
+        assert hidden_titles("/books?read=true")? == ["Emma"]
+        assert hidden_titles("/books?read=false")? == ["Dune", "Ulysses"]
+        assert http.call(.Get, "/books?read=maybe").status == 400
+    }
+}
+
+test "hidden: books that cannot be added" {
+    provide { Shelf.Memory, Shelf.Http.App } {
+        assert hidden_post_book("{\"title\":\"  \",\"year\":1965}").status == 422
+        assert hidden_post_book("{\"title\":\"Later\",\"year\":2101}").status == 422
+        assert hidden_post_book("{\"title\":\"No year\"}").status == 422
+        assert hidden_post_book("not json").status == 422
+        assert hidden_post_book("").status == 422
+        assert Shelf.list(.None).len() == 0
+    }
+}
+
+test "hidden: finish and discard" {
+    provide { Shelf.Memory, Shelf.Http.App } {
+        let _ = hidden_add("Dune", 1965)?
+        let r = http.call(.Post, "/books/1/finish")
+        assert r.status == 204 && r.body.len() == 0
+        assert Shelf.get(1)?.read
+        assert http.call(.Delete, "/books/1").status == 204
+        assert Shelf.list(.None).len() == 0
+        assert http.call(.Delete, "/books/1").status == 404
+        assert http.call(.Post, "/books/1/finish").status == 404
+        assert http.call(.Get, "/books/1").status == 404
+    }
+}
+
+test "hidden: ids, paths and methods that do not exist" {
+    provide { Shelf.Memory, Shelf.Http.App } {
+        let _ = hidden_add("Dune", 1965)?
+        assert http.call(.Get, "/books/one").status == 404
+        assert http.call(.Delete, "/books/-1").status == 404
+        assert http.call(.Get, "/films").status == 404
+        assert http.call(.Get, "/books/1/pages").status == 404
+        let r = http.call(.Put, "/books/1")
+        assert r.status == 405
+        let allow = r.header("Allow") ?? ""
+        assert std.text.contains(allow, "GET") && std.text.contains(allow, "DELETE")
+        assert Shelf.get(1)?.title == "Dune"
+    }
+}

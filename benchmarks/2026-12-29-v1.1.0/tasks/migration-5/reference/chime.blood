@@ -1,0 +1,52 @@
+namespace chime
+
+/// A square-wave note. A pitch of 0 Hz is a rest.
+@derive(Copy, Eq, Show)
+pub struct Note { pub hz: u32, pub ms: u32 }
+
+/// Studio files go to the mastering desk, Phone files to the handsets.
+@derive(Copy, Eq, Show)
+pub enum Quality { Studio, Phone }
+
+const RATE: u32 = 8000
+
+/// Renders the notes one after another, in stereo.
+pub fn render(notes: [Note]) -> audio.Buffer {
+    let samples: Vec<f32> = []
+    for n in notes {
+        let frames = RATE.to_u64() * n.ms.to_u64() / 1000
+        for i in 0..frames {
+            let level = if n.hz == 0 { 0.0 } else {
+                let half = i * n.hz.to_u64() * 2 / RATE.to_u64()
+                if half % 2 == 0 { 0.5 } else { -0.5 }
+            }
+            samples.push(level)
+            samples.push(level)
+        }
+    }
+    audio.Buffer { sample_rate: RATE, samples }
+}
+
+/// Writes one chime to `path`.
+pub fn save(path: str, notes: [Note], quality: Quality) needs { std.sys.Fs } fails { audio.Error } {
+    let buf = render(notes)
+    let bytes = match quality {
+        .Studio => audio.encode_wav_i24(buf)?
+        .Phone => audio.encode_wav_i16(buf)?
+    }
+    try { std.sys.Fs.write(path, bytes)? } catch {
+        std.sys.IoError { .. } => {
+            let kind = match quality { .Studio => "WAV", .Phone => "16-bit WAV" }
+            fail audio.Error { detail: "failed to write $kind '$path'" }
+        }
+    }
+}
+
+/// Writes `<dir>/<name>.wav` and `<dir>/<name>.phone.wav`, and returns both paths.
+pub fn save_set(dir: str, name: str, notes: [Note]) -> Vec<str> needs { std.sys.Fs } fails { audio.Error } {
+    let studio = "$dir/$name.wav"
+    let phone = "$dir/$name.phone.wav"
+    save(studio, notes, .Studio)?
+    save(phone, notes, .Phone)?
+    [studio, phone]
+}

@@ -1,0 +1,541 @@
+diff --git a/migration-1/frame.blood b/migration-1/frame.blood
+index 1a6e38d..98cf4c9 100644
+--- a/migration-1/frame.blood
++++ b/migration-1/frame.blood
+@@ -14,7 +14,7 @@ pub const HEADER_LEN: u64 = 14
+ /// Encodes one frame. The body length is only known once every reading is written, so the header
+ /// reserves its slot and it is filled in at the end. The checksum covers everything before it.
+ pub fn encode_frame(seq: u32, readings: [Reading]) -> Vec<u8> {
+-    let w = std.bytes.Writer.with_capacity(HEADER_LEN + readings.len() * 32)
++    let w = Vec.with_capacity<u8>(HEADER_LEN + readings.len() * 32)
+     w.push_bytes(std.bytes.of_str("TLM1").view_of())
+     w.push_u16_be(2)
+     w.push_u32_be(seq)
+@@ -28,22 +28,22 @@ pub fn encode_frame(seq: u32, readings: [Reading]) -> Vec<u8> {
+     pad_to(mut w, 4)
+     let sum = checksum(w.view_of())
+     w.push_u32_le(sum)
+-    w.into_vec()
++    w
+ }
+ 
+-fn push_reading(mut w: std.bytes.Writer, r: Reading) {
++fn push_reading(mut w: Vec<u8>, r: Reading) {
+     w.push_u16_le(r.sensor)
+     w.push_u64_le(r.at_ms)
+     w.push_u32_le(r.value.cast_unsigned())
+-    w.push_u8(r.label.len().to_u8())
++    w.push(r.label.len().to_u8())
+     w.push_bytes(std.bytes.of_str(r.label).view_of())
+ }
+ 
+ /// Grows `w` with `0xff` until its length is a multiple of `align`.
+-fn pad_to(mut w: std.bytes.Writer, align: u64) {
++fn pad_to(mut w: Vec<u8>, align: u64) {
+     let over = w.len() % align
+     if over != 0 {
+-        w.resize(w.len() + align - over, 0xff)
++        w.resize_u8(w.len() + align - over, 0xff)
+     }
+ }
+ 
+@@ -57,15 +57,15 @@ pub fn checksum(bytes: [u8]) -> u32 {
+ 
+ /// Renders bytes as lines of up to 16 bytes: a 4-digit offset, `:` and the bytes in hex.
+ pub fn dump_hex(bytes: [u8]) -> str {
+-    let w = std.bytes.Writer.new()
++    let w = Vec.new<u8>()
+     for i in 0..bytes.len() {
+         if i % 16 == 0 {
+-            if !w.is_empty() { w.push_u8(10) }
++            if !w.is_empty() { w.push(10) }
+             w.push_hex(i, 4, .Lower)
+-            w.push_u8(58)
++            w.push(58)
+         }
+-        w.push_u8(32)
++        w.push(32)
+         w.push_hex(bytes[i].to_u64(), 2, .Lower)
+     }
+-    w.into_vec().to_str() ?? ""
++    w.to_str() ?? ""
+ }
+diff --git a/migration-1/frame_tests.blood b/migration-1/frame_tests.blood
+index f57f271..ed849e0 100644
+--- a/migration-1/frame_tests.blood
++++ b/migration-1/frame_tests.blood
+@@ -10,3 +10,12 @@ test "short dumps fit on one line" {
+     let bytes: Vec<u8> = [1, 171]
+     assert dump_hex(bytes) == "0000: 01 ab"
+ }
++
++test "a frame keeps the bytes field devices decode" {
++    let readings = [
++        Reading { sensor: 7, at_ms: 1_000, value: -12, label: "inlet" },
++        Reading { sensor: 9, at_ms: 1_250, value: 40, label: "outlet" },
++    ]
++    let want = "0000: 54 4c 4d 31 00 02 00 00 00 01 00 00 00 2b 02 00\n0010: 07 00 e8 03 00 00 00 00 00 00 f4 ff ff ff 05 69\n0020: 6e 6c 65 74 09 00 e2 04 00 00 00 00 00 00 28 00\n0030: 00 00 06 6f 75 74 6c 65 74 ff ff ff c6 7c 23 fd"
++    assert dump_hex(encode_frame(1, readings)) == want
++}
+diff --git a/migration-1/package.blood b/migration-1/package.blood
+index 206b1e0..033ba01 100644
+--- a/migration-1/package.blood
++++ b/migration-1/package.blood
+@@ -2,6 +2,6 @@ Package {
+     name: "telemetry"
+     version: "0.3.0"
+     entry: "telemetry.main"
+-    toolchain: "0.0.25"
++    toolchain: "0.0.26"
+     caps: [.Stdio]
+ }
+diff --git a/migration-2/package.blood b/migration-2/package.blood
+index 0d24042..eb87d1f 100644
+--- a/migration-2/package.blood
++++ b/migration-2/package.blood
+@@ -2,6 +2,6 @@ Package {
+     name: "tenancy"
+     version: "1.4.0"
+     entry: "tenancy.main"
+-    toolchain: "0.0.25"
++    toolchain: "0.0.26"
+     caps: [.Stdio]
+ }
+diff --git a/migration-2/tenant.blood b/migration-2/tenant.blood
+index e876311..23a8b40 100644
+--- a/migration-2/tenant.blood
++++ b/migration-2/tenant.blood
+@@ -31,16 +31,16 @@ pub fn plan_for(t: Tenant) -> Plan {
+     match t {
+         .Suspended { .. } => .Refused
+         .Trial => .Dedicated { conns: TRIAL_CONNS, timeout_ms: DEFAULT_TIMEOUT_MS }
+-        .Active { MAX_CONN, TIMEOUT_MS, .. } => .Shared
+-        .Active { MAX_CONN, TIMEOUT_MS: ms, .. } => .Tuned { timeout_ms: ms }
+-        .Active { MAX_CONN: conns, TIMEOUT_MS, .. } => .Dedicated { conns, timeout_ms: DEFAULT_TIMEOUT_MS }
++        .Active { MAX_CONN: MAX_CONN, TIMEOUT_MS: TIMEOUT_MS, .. } => .Shared
++        .Active { MAX_CONN: MAX_CONN, TIMEOUT_MS: ms, .. } => .Tuned { timeout_ms: ms }
++        .Active { MAX_CONN: conns, TIMEOUT_MS: TIMEOUT_MS, .. } => .Dedicated { conns, timeout_ms: DEFAULT_TIMEOUT_MS }
+         .Active { MAX_CONN: conns, TIMEOUT_MS: ms, .. } => .Dedicated { conns, timeout_ms: ms }
+     }
+ }
+ 
+ /// The zone the tenant's traffic is pinned to. `None` lets the load balancer choose.
+ pub fn pinned_zone(t: Tenant) -> Option<u64> {
+-    if t is .Active { ZONE, .. } { return .None }
++    if t is .Active { ZONE: ZONE, .. } { return .None }
+     match t {
+         .Active { ZONE: zone, .. } => .Some(zone)
+         _ => .None
+@@ -51,7 +51,7 @@ pub fn pinned_zone(t: Tenant) -> Option<u64> {
+ pub fn label(t: Tenant) -> str {
+     match t {
+         .Suspended { .. } => "suspended"
+-        .Active { MAX_CONN, .. } => "pooled"
++        .Active { MAX_CONN: MAX_CONN, .. } => "pooled"
+         _ => "reserved"
+     }
+ }
+diff --git a/migration-2/tenant_tests.blood b/migration-2/tenant_tests.blood
+index b8f9bce..61194a6 100644
+--- a/migration-2/tenant_tests.blood
++++ b/migration-2/tenant_tests.blood
+@@ -12,3 +12,20 @@ test "a suspended tenant is refused" {
+     assert plan_for(t) == .Refused
+     assert label(t) == "suspended"
+ }
++
++test "only the unset values fall back to the pool and the default timeout" {
++    let tuned = Tenant.Active { MAX_CONN: 0, TIMEOUT_MS: 250, ZONE: 3 }
++    assert plan_for(tuned) == .Tuned { timeout_ms: 250 }
++    assert pinned_zone(tuned) == .Some(3)
++    assert label(tuned) == "pooled"
++
++    let own = Tenant.Active { MAX_CONN: 8, TIMEOUT_MS: 0, ZONE: 0 }
++    assert plan_for(own) == .Dedicated { conns: 8, timeout_ms: DEFAULT_TIMEOUT_MS }
++    assert pinned_zone(own) is .None
++    assert label(own) == "reserved"
++
++    let full = Tenant.Active { MAX_CONN: 8, TIMEOUT_MS: 250, ZONE: 3 }
++    assert plan_for(full) == .Dedicated { conns: 8, timeout_ms: 250 }
++    assert label(full) == "reserved"
++    assert label(.Trial) == "reserved"
++}
+diff --git a/migration-3/package.blood b/migration-3/package.blood
+index c10c7fb..6220fd6 100644
+--- a/migration-3/package.blood
++++ b/migration-3/package.blood
+@@ -2,7 +2,7 @@ Package {
+     name: "srcscan"
+     version: "0.2.0"
+     entry: "srcscan.main"
+-    toolchain: "0.0.25"
++    toolchain: "0.0.26"
+     caps: [.Env, .Fs, .Stdio]
+     deps: [Dep { name: "walk", source: .Blood, caps: [.Env, .Fs], allow_ffi: true }]
+ }
+diff --git a/migration-3/package.lock b/migration-3/package.lock
+index e286aa7..40ed606 100644
+--- a/migration-3/package.lock
++++ b/migration-3/package.lock
+@@ -1,13 +1,22 @@
+ Lock {
+   deps: [
++    LockedDep {
++      name: "git.config"
++      url: "https://github.com/anomalyco/blood.git"
++      version: "0.1.0"
++      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
++      hash: "blake3:605c1f19e66b497aed0265e78c966ce176ecb62d7a61b64650867d07958554c6"
++      path: "pkg/git/config"
++    }
+     LockedDep {
+       name: "walk"
+       url: "https://github.com/anomalyco/blood.git"
+       version: "0.1.0"
+-      ref: "refs/tags/v0.0.25"
+-      commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+-      hash: "blake3:e1e070411ac897501c68b054850c97eda1167027e3fb2fba919b4470a6bc9e82"
++      ref: "refs/tags/v0.0.26"
++      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
++      hash: "blake3:22b17827023ac5fcbb382e3ea3d21e879d8eae8558464b43caeadafbfbd8a8e1"
+       path: "pkg/walk"
++      deps: ["git.config"]
+       caps: [.Env, .Fs]
+       allow_ffi: true
+     }
+diff --git a/migration-3/scan.blood b/migration-3/scan.blood
+index 15f6346..de87146 100644
+--- a/migration-3/scan.blood
++++ b/migration-3/scan.blood
+@@ -25,8 +25,9 @@ pub fn scan(q: Query) -> Vec<Found> needs { std.sys.Fs } {
+     let found: Vec<Found> = []
+     loop {
+         let e = w.next() ?? break
+-        if e.kind == .File && e.name.ends_with(q.suffix) {
+-            found.push(Found { rel: e.rel, name: e.name, depth: e.depth })
++        let name = e.name.to_str_lossy()
++        if e.kind == .File && name.ends_with(q.suffix) {
++            found.push(Found { rel: e.rel.to_str_lossy(), name, depth: e.depth })
+         }
+     }
+     found
+@@ -40,18 +41,20 @@ pub fn outline(q: Query) -> str needs { std.sys.Fs } {
+         let e = w.next() ?? break
+         if e.depth == 0 { continue }
+         let is_dir = e.kind == .Dir
+-        if !is_dir && !e.name.ends_with(q.suffix) { continue }
++        let name = e.name.to_str_lossy()
++        if !is_dir && !name.ends_with(q.suffix) { continue }
+         for _ in 1..e.depth { out.push("  ") }
+-        out.push(e.name)
++        out.push(name)
+         out.push(if is_dir { "/\n" } else { "\n" })
+     }
+     out
+ }
+ 
+ fn open_walk(q: Query) -> walk.Walk {
+-    let opts = walk.Options.new([q.root.clone()])
+-    opts.max_depth = q.depth
++    let opts = walk.Options.from_strs([q.root.clone()])
++    // `Query.depth` 0 is the whole tree, while `Some(0)` would not descend at all.
++    opts.max_depth = if q.depth == 0 { .None } else { .Some(q.depth) }
+     opts.no_ignore = true
+     for pattern in q.skip { opts.excludes.push(walk.Glob.parse(pattern)) }
+-    walk.Walk.new(opts)
++    walk.Walk.new(move opts)
+ }
+diff --git a/migration-3/scan_tests.blood b/migration-3/scan_tests.blood
+index a4e1906..d4693bf 100644
+--- a/migration-3/scan_tests.blood
++++ b/migration-3/scan_tests.blood
+@@ -10,3 +10,15 @@ test "one level of a small project" {
+         assert got == [Found { rel: "main.blood", name: "main.blood", depth: 1 }]
+     }
+ }
++
++test "depth 0 walks the whole tree and skip leaves patterns out" {
++    provide { std.sys.MemFs } {
++        std.sys.Fs.make_dir_all("/p/src/deep")?
++        std.sys.Fs.make_dir_all("/p/out")?
++        std.sys.Fs.write("/p/src/deep/a.blood", [])?
++        std.sys.Fs.write("/p/out/b.blood", [])?
++        let q = Query { root: "/p", suffix: ".blood", skip: ["out/"] }
++        assert scan(q) == [Found { rel: "src/deep/a.blood", name: "a.blood", depth: 3 }]
++        assert outline(Query { root: "/p", suffix: ".blood", skip: ["out/"] }) == "src/\n  deep/\n    a.blood\n"
++    }
++}
+diff --git a/migration-4/package.blood b/migration-4/package.blood
+index 906db2e..6a73cac 100644
+--- a/migration-4/package.blood
++++ b/migration-4/package.blood
+@@ -2,15 +2,9 @@ Package {
+     name: "jobtrace"
+     version: "0.5.0"
+     entry: "jobtrace.main"
+-    toolchain: "0.0.25"
+-    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
++    toolchain: "0.0.26"
++    caps: [.Clock, .Env, .Random, .Stdio]
+     deps: [
+-        Dep { name: "otel", source: .Blood, caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler] }
+-    ]
+-    grants: [
+-        Grant { via: ["otel", "http"], caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+-        Grant { via: ["otel", "http", "schedule"], caps: [.Clock] }
+-        Grant { via: ["otel", "http", "tls"], caps: [.Fs] }
+-        Grant { via: ["otel", "http", "tls.io"], caps: [.Fs, .Net] }
++        Dep { name: "otel", source: .Blood, caps: [.Clock, .Env, .Random] }
+     ]
+ }
+diff --git a/migration-4/package.lock b/migration-4/package.lock
+index 25a47d2..cc19bef 100644
+--- a/migration-4/package.lock
++++ b/migration-4/package.lock
+@@ -1,69 +1,31 @@
+ Lock {
+   deps: [
+     LockedDep {
+-      name: "html"
++      name: "decimal"
+       url: "https://github.com/anomalyco/blood.git"
+       version: "0.1.0"
+-      commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+-      hash: "blake3:e81883eccacc6e33d32738ae484c0ca77c5849687976d7fe8bc678f8ce5fa0f7"
+-      path: "pkg/html"
+-    }
+-    LockedDep {
+-      name: "http"
+-      url: "https://github.com/anomalyco/blood.git"
+-      version: "0.1.0"
+-      commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+-      hash: "blake3:3b9ff866b1360c009a7e267d965ff1ec76434ab76fa3a07d026cbb3b4ef9ee95"
+-      path: "pkg/http"
+-      deps: ["html", "schedule", "tls", "tls.io"]
+-      caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler]
++      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
++      hash: "blake3:992744add7e6f3988f56de7721a2575f4702796a19ef3696916824eddeaa8969"
++      path: "pkg/decimal"
+     }
+     LockedDep {
+       name: "otel"
+       url: "https://github.com/anomalyco/blood.git"
+       version: "0.1.0"
+-      ref: "refs/tags/v0.0.25"
+-      commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+-      hash: "blake3:6641e01eb3c553e3861c11900113f60763f1ea2ba76e9e41ba62fcc409ed545c"
++      ref: "refs/tags/v0.0.26"
++      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
++      hash: "blake3:e472529b64183cba6850f7a532bc7c56dd0c153b11212003adc6605287dff95c"
+       path: "pkg/otel"
+-      deps: ["http", "proto"]
+-      caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler]
++      deps: ["decimal", "proto"]
++      caps: [.Clock, .Env, .Random]
+     }
+     LockedDep {
+       name: "proto"
+       url: "https://github.com/anomalyco/blood.git"
+       version: "0.1.0"
+-      commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+-      hash: "blake3:ec061b2fa95699e662451259f0102f0d1554c05b6800c08de4d7a5ea1469e0d4"
++      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
++      hash: "blake3:d904cfe0f67f9bc1a8f015bffc73a55d5bb83372b8da340bfc333f1ffafdbf80"
+       path: "pkg/proto"
+     }
+-    LockedDep {
+-      name: "schedule"
+-      url: "https://github.com/anomalyco/blood.git"
+-      version: "0.1.0"
+-      commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+-      hash: "blake3:71475867d16c16313a0f1c44bb218c9dc122c06cdbe75127ba80346b8b6c7c6b"
+-      path: "pkg/schedule"
+-      caps: [.Clock]
+-    }
+-    LockedDep {
+-      name: "tls"
+-      url: "https://github.com/anomalyco/blood.git"
+-      version: "0.1.0"
+-      commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+-      hash: "blake3:d93e44a6d2fa149207fed7d2b40b3f12e86bec681b75b3934ff607aa8d1a4136"
+-      path: "pkg/tls"
+-      caps: [.Fs]
+-    }
+-    LockedDep {
+-      name: "tls.io"
+-      url: "https://github.com/anomalyco/blood.git"
+-      version: "0.1.0"
+-      commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+-      hash: "blake3:3fcfe5968dffca7ee721e4322cd84e04cbe50f74a805190272bb7936d453d69c"
+-      path: "pkg/tls/io"
+-      deps: ["tls"]
+-      caps: [.Fs, .Net]
+-    }
+   ]
+ }
+diff --git a/migration-4/trace.blood b/migration-4/trace.blood
+index 515e696..6b1625e 100644
+--- a/migration-4/trace.blood
++++ b/migration-4/trace.blood
+@@ -17,10 +17,10 @@ pub struct Step {
+ 
+ fn status_of(o: Outcome) -> otel.SpanStatus {
+     match o {
+-        .Done => otel.SpanStatus.ok()
+-        .Skipped => otel.SpanStatus.unset()
+-        .Failed { reason } => otel.SpanStatus.error(reason)
+-        .TimedOut { after_ms } => otel.SpanStatus { code: .Error, message: "timed out after $after_ms ms" }
++        .Done => .Ok
++        .Skipped => .Unset
++        .Failed { reason } => .Error(reason.clone())
++        .TimedOut { after_ms } => .Error("timed out after $after_ms ms")
+     }
+ }
+ 
+@@ -31,18 +31,18 @@ pub fn record(job: str, steps: [Step], seed: u64) -> Vec<otel.SpanData> {
+     let started = if steps.len() == 0 { 0u64 } else { steps[0].start_ns }
+     let root = tracer.start_root(job, started)
+     let spans: Vec<otel.SpanData> = []
+-    let total = otel.SpanStatus.unset()
++    let total: otel.SpanStatus = .Unset
+     let ended = started
+     for step in steps {
+         let span = tracer.start_span(step.name, .Internal, .Some(root.context.clone()), step.start_ns)
+         let status = status_of(step.outcome)
+-        span.set_status(status.code, status.message)
+-        if status.code == .Error { total.update(status.code, status.message) }
++        if status is .Error(_) { total.update(status.clone()) }
++        span.set_status(move status)
+         if step.end_ns > ended { ended = step.end_ns }
+         if span.finish(step.end_ns) is .Some(data) { spans.push(data) }
+     }
+-    if total.code == .Unset { total.update(.Ok, "") }
+-    root.set_status(total.code, total.message)
++    if total is .Unset { total.update(.Ok) }
++    root.set_status(move total)
+     if root.finish(ended) is .Some(data) { spans.push(data) }
+     spans
+ }
+@@ -51,10 +51,10 @@ pub fn record(job: str, steps: [Step], seed: u64) -> Vec<otel.SpanData> {
+ pub fn report(spans: [otel.SpanData]) -> str {
+     let out = ""
+     for s in spans {
+-        let status = match s.status.code {
++        let status = match s.status {
+             .Unset => "-"
+             .Ok => "ok"
+-            .Error => if s.status.message.is_empty() { "error" } else { "error: ${s.status.message}" }
++            .Error(message) => if message.is_empty() { "error" } else { "error: $message" }
+         }
+         out.push("${s.name} [$status] ${s.duration_ns() / 1_000_000}ms\n")
+     }
+diff --git a/migration-4/trace_tests.blood b/migration-4/trace_tests.blood
+index 52deb04..7889290 100644
+--- a/migration-4/trace_tests.blood
++++ b/migration-4/trace_tests.blood
+@@ -4,3 +4,19 @@ test "a job whose steps all worked is ok" {
+     let spans = record("nightly", [Step { name: "fetch", start_ns: 5, end_ns: 12_000_005, outcome: .Done }], 7)
+     assert report(spans) == "fetch [ok] 12ms\nnightly [ok] 12ms\n"
+ }
++
++test "every outcome reports its status, and the root keeps the last failure" {
++    let steps = [
++        Step { name: "a", start_ns: 0, end_ns: 1_000_000, outcome: .Failed { reason: "disk full" } },
++        Step { name: "b", start_ns: 1_000_000, end_ns: 3_000_000, outcome: .TimedOut { after_ms: 9 } },
++        Step { name: "c", start_ns: 3_000_000, end_ns: 3_500_000, outcome: .Skipped },
++        Step { name: "d", start_ns: 3_500_000, end_ns: 4_000_000, outcome: .Done },
++    ]
++    assert report(record("j", steps, 1)) == "a [error: disk full] 1ms\nb [error: timed out after 9 ms] 2ms\nc [-] 0ms\nd [ok] 0ms\nj [error: timed out after 9 ms] 4ms\n"
++}
++
++test "a failure without a reason is a bare error" {
++    let steps = [Step { name: "a", start_ns: 0, end_ns: 0, outcome: .Failed { reason: "" } }]
++    assert report(record("j", steps, 1)) == "a [error] 0ms\nj [error] 0ms\n"
++    assert report(record("empty", [], 1)) == "empty [ok] 0ms\n"
++}
+diff --git a/migration-5/chime.blood b/migration-5/chime.blood
+index 4610f8b..210dbbc 100644
+--- a/migration-5/chime.blood
++++ b/migration-5/chime.blood
+@@ -31,8 +31,14 @@ pub fn render(notes: [Note]) -> audio.Buffer {
+ pub fn save(path: str, notes: [Note], quality: Quality) needs { std.sys.Fs } fails { audio.Error } {
+     let buf = render(notes)
+     match quality {
+-        .Studio => audio.write_wav(path, buf)?
+-        .Phone => audio.write_wav_i16(path, buf)?
++        .Studio => write_file(path, audio.encode_wav_i24(buf)?, "failed to write WAV '$path'")?
++        .Phone => write_file(path, audio.encode_wav_i16(buf)?, "failed to write 16-bit WAV '$path'")?
++    }
++}
++
++fn write_file(path: str, move bytes: Vec<u8>, detail: str) needs { std.sys.Fs } fails { audio.Error } {
++    try { std.sys.Fs.write(path, bytes)? } catch {
++        std.sys.IoError { .. } => fail audio.Error { detail: detail.clone() }
+     }
+ }
+ 
+diff --git a/migration-5/chime_tests.blood b/migration-5/chime_tests.blood
+index f8b27ce..ba613cc 100644
+--- a/migration-5/chime_tests.blood
++++ b/migration-5/chime_tests.blood
+@@ -8,3 +8,25 @@ test "both files are written" {
+         for p in paths { assert std.sys.Fs.read(p)?.len() > 44 }
+     }
+ }
++
++test "each quality keeps its sample format" {
++    provide { std.sys.MemFs } {
++        std.sys.Fs.make_dir_all("/out")?
++        let paths = save_set("/out", "ding", [Note { hz: 400, ms: 10 }])?
++        // 80 stereo frames after a 44 byte header: 3 bytes a sample for Studio, 2 for Phone.
++        assert std.sys.Fs.read(paths[0])?.len() == 44 + 80 * 6
++        assert std.sys.Fs.read(paths[1])?.len() == 44 + 80 * 4
++    }
++}
++
++test "a file that cannot be written fails with the path in the detail" {
++    provide { std.sys.MemFs } {
++        for (quality, want) in [(Quality.Studio, "failed to write WAV '/no/x.wav'"), (Quality.Phone, "failed to write 16-bit WAV '/no/x.wav'")] {
++            let got = ""
++            try { save("/no/x.wav", [], quality)? } catch {
++                audio.Error { detail } => got = detail.clone()
++            }
++            assert got == want
++        }
++    }
++}
+diff --git a/migration-5/package.blood b/migration-5/package.blood
+index 04f0bbf..a0a47f2 100644
+--- a/migration-5/package.blood
++++ b/migration-5/package.blood
+@@ -2,9 +2,9 @@ Package {
+     name: "chime"
+     version: "1.1.0"
+     entry: "chime.main"
+-    toolchain: "0.0.25"
++    toolchain: "0.0.26"
+     caps: [.Fs, .Stdio]
+     deps: [
+-        Dep { name: "audio", source: .Blood, caps: [.Fs] }
++        Dep { name: "audio", source: .Blood, caps: [] }
+     ]
+ }
+diff --git a/migration-5/package.lock b/migration-5/package.lock
+index 6c5d1be..16df153 100644
+--- a/migration-5/package.lock
++++ b/migration-5/package.lock
+@@ -4,11 +4,10 @@ Lock {
+       name: "audio"
+       url: "https://github.com/anomalyco/blood.git"
+       version: "0.1.0"
+-      ref: "refs/tags/v0.0.25"
+-      commit: "427981f4d5a53da52eaa1f70b75170bd23c2de46"
+-      hash: "blake3:4f3f7fd646db03107a77a6c377e2aa68e42aea01eae05ee99f66c11599e8baa2"
++      ref: "refs/tags/v0.0.26"
++      commit: "5e39bf1df33b6f948a10ad29dc8060682bf0233d"
++      hash: "blake3:29300753598b7b2ed59578eaa5fb46863b027a5ff465fd2a8732e2ff4b8557e7"
+       path: "pkg/audio"
+-      caps: [.Fs]
+     }
+   ]
+ }

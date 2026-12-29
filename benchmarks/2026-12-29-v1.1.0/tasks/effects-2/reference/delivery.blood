@@ -1,0 +1,35 @@
+namespace post
+
+pub layer Mailer.Retry(attempts: u32, wait_ms: i64): Mailer needs { Mailer, std.sys.Clock } {
+    fn send(to: str, body: str) -> u64 fails { Bounced, Unavailable } {
+        let tried: u32 = 1
+        let wait = wait_ms
+        loop {
+            let receipt: Option<u64> = .None
+            try { receipt = .Some(Mailer.send(to, body)?) } catch {
+                Unavailable { detail } => {
+                    if tried >= attempts { fail Unavailable { detail: move detail } }
+                }
+                _ => ?
+            }
+            if receipt is .Some(r) { return r }
+            std.sys.Clock.sleep(std.time.millis(wait))
+            tried += 1
+            wait *= 2
+        }
+    }
+}
+
+@derive(Eq, Show)
+pub struct Report { pub sent: Vec<u64>, pub bounced: Vec<str>, pub unavailable: Vec<str> }
+
+pub fn send_all(to: [str], body: str) -> Report needs { Mailer } {
+    let report = Report { sent: [], bounced: [], unavailable: [] }
+    for who in to {
+        try { report.sent.push(Mailer.send(who, body)?) } catch {
+            Bounced { .. } => report.bounced.push(who.clone())
+            Unavailable { .. } => report.unavailable.push(who.clone())
+        }
+    }
+    report
+}

@@ -1,0 +1,110 @@
+namespace meter
+
+/// Its answers take the number of ms in the path.
+layer HiddenSlow: http.App needs { std.sys.Clock } {
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        b.add(.Get, "/wait/{ms}", 1)?
+        b.add(.Delete, "/wait/{ms}", 2)?
+        b.add(.Get, "/a/{x}/b/{y}", 3)?
+        b.add(.Post, "/orders", 4)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        if http.unmatched_response(req) is .Some(answer) { return answer }
+        match req.route_id {
+            1 => {
+                let ms = std.text.parse_u64(req.param(0) ?? "") ?? return http.Response.status(400)
+                std.sys.Clock.sleep(std.time.millis(ms.to_i64()))
+                http.Response.text(200, "waited").with_header("X-Waited", "${ms}")
+            }
+            2 => http.Response.no_content()
+            3 => http.Response.text(200, "${req.param(0) ?? "?"} ${req.param(1) ?? "?"}")
+            _ => http.Response.text(201, req.body_bytes().to_str() ?? "?")
+        }
+    }
+}
+
+fn hidden_get(path: str) -> http.Response needs { http.App } { http.call(.Get, path) }
+
+fn hidden_metrics() -> str needs { http.App } {
+    let r = hidden_get("/metrics")
+    assert r.status == 200
+    assert std.text.starts_with(r.content_type, "text/plain")
+    r.body.as_bytes().to_str() ?? "?"
+}
+
+const HIDDEN_EMPTY: str = "# TYPE http_requests_total counter\n# TYPE http_request_ms histogram\n"
+
+test "hidden: the app works as before" {
+    provide { std.tasks.SimClock, HiddenSlow, Metered } {
+        let r = hidden_get("/wait/5")
+        assert r.status == 200 && r.header("X-Waited") == .Some("5")
+        assert r.body.as_bytes().to_str()? == "waited"
+        assert hidden_get("/a/1/b/2").body.as_bytes().to_str()? == "1 2"
+        assert http.call(.Post, "/orders", "", "soup").body.as_bytes().to_str()? == "soup"
+        assert http.call(.Delete, "/wait/5").status == 204
+        assert hidden_get("/nothing").status == 404
+        assert http.call(.Put, "/orders").status == 405
+    }
+}
+
+test "hidden: nothing to tell yet" {
+    provide { std.tasks.SimClock, HiddenSlow, Metered } {
+        assert hidden_metrics() == HIDDEN_EMPTY
+        assert hidden_metrics() == HIDDEN_EMPTY
+    }
+}
+
+test "hidden: the whole text" {
+    provide { std.tasks.SimClock, HiddenSlow, Metered } {
+        for path in ["/wait/0", "/wait/10", "/wait/11", "/wait/1000", "/wait/1001", "/wait/soon"] { let _ = hidden_get(path) }
+        let _ = http.call(.Delete, "/wait/1")
+        assert hidden_metrics() == "# TYPE http_requests_total counter
+http_requests_total{route=\"/wait/{ms}\",method=\"DELETE\",status=\"204\"} 1
+http_requests_total{route=\"/wait/{ms}\",method=\"GET\",status=\"200\"} 5
+http_requests_total{route=\"/wait/{ms}\",method=\"GET\",status=\"400\"} 1
+# TYPE http_request_ms histogram
+http_request_ms_bucket{route=\"/wait/{ms}\",le=\"10\"} 4
+http_request_ms_bucket{route=\"/wait/{ms}\",le=\"100\"} 5
+http_request_ms_bucket{route=\"/wait/{ms}\",le=\"1000\"} 6
+http_request_ms_bucket{route=\"/wait/{ms}\",le=\"+Inf\"} 7
+http_request_ms_sum{route=\"/wait/{ms}\"} 2022
+http_request_ms_count{route=\"/wait/{ms}\"} 7
+"
+    }
+}
+
+test "hidden: routes are in order" {
+    provide { std.tasks.SimClock, HiddenSlow, Metered } {
+        for path in ["/wait/0", "/zoo", "/a/1/b/2", "/a/3/b/4"] { let _ = hidden_get(path) }
+        let _ = http.call(.Post, "/orders", "", "x")
+        let routes: Vec<str> = []
+        for l in std.text.lines(hidden_metrics()) { if l.starts_with("http_request_ms_count") { routes.push(l.clone()) } }
+        assert routes == [
+            "http_request_ms_count{route=\"/a/{x}/b/{y}\"} 2",
+            "http_request_ms_count{route=\"/orders\"} 1",
+            "http_request_ms_count{route=\"/wait/{ms}\"} 1",
+            "http_request_ms_count{route=\"none\"} 1",
+        ]
+    }
+}
+
+test "hidden: requests without a route" {
+    provide { std.tasks.SimClock, HiddenSlow, Metered } {
+        for i in 0..20 { assert hidden_get("/wp-admin/${i}").status == 404 }
+        assert http.call(.Put, "/orders").status == 405
+        let text = hidden_metrics()
+        assert std.text.contains(text, "http_requests_total{route=\"none\",method=\"GET\",status=\"404\"} 20\n")
+        assert std.text.contains(text, "http_requests_total{route=\"none\",method=\"PUT\",status=\"405\"} 1\n")
+        assert std.text.contains(text, "http_request_ms_count{route=\"none\"} 21\n")
+        assert !std.text.contains(text, "wp-admin")
+        assert hidden_metrics() == text
+    }
+}
+
+test "hidden: it fits around another app" {
+    provide { std.tasks.SimClock, Hello.App, Metered } {
+        assert hidden_get("/hello/ann").status == 200
+        assert std.text.contains(hidden_metrics(), "http_requests_total{route=\"/hello/{name}\",method=\"GET\",status=\"200\"} 1\n")
+    }
+}

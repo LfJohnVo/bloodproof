@@ -1,0 +1,20 @@
+namespace lease
+
+/// What a client can send. `now` is the time on the server's clock when the message arrives.
+@derive(Copy, Eq, Show)
+pub enum Request {
+    Acquire { client: u64, now: u64 },
+    Renew { token: u64, now: u64 },
+    Release { token: u64 },
+    Write { token: u64 },
+}
+
+@derive(Copy, Eq, Show)
+pub enum Reply {
+    Granted { token: u64, until: u64 },
+    Busy { until: u64 },
+    Renewed { until: u64 },
+    Released,
+    Accepted,
+    Rejected,
+}

@@ -1,0 +1,6 @@
+Package {
+    name: "tidy"
+    version: "0.1.0"
+    entry: "tidy.main"
+    toolchain: "0.0.26"
+}

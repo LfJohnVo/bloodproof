@@ -1,0 +1,107 @@
+namespace rates
+
+shareable service HiddenProbe {
+    fn calls() -> u64
+}
+
+struct HiddenLog { calls: u64 }
+
+@derive(Eq, Show, std.Json)
+struct HiddenWanted { currency: str, rate: u64 }
+
+/// The currency is a script with one step for each call: "20" answers 7 after 20 ms, "d20" is down after
+/// 20 ms, "b300" is busy at once and asks for 300 ms, and "u" does not know the currency.
+layer HiddenScript: Bank, HiddenProbe needs { std.tasks.Tasks } {
+    let state: std.sync.Shared<std.sync.Mutex<HiddenLog>> = std.sync.Shared.new_mutex<HiddenLog>(HiddenLog { calls: 0 })
+
+    fn rate(currency: str) -> u64 fails { Unknown, Down, Busy } {
+        let n = std.sync.Shared.with_mutex(state, { mut s =>
+            s.calls += 1
+            s.calls - 1
+        })
+        let steps = std.text.split(currency, "-")
+        if n >= steps.len() { fail Down {} }
+        let step = steps[n].clone()
+        if step == "u" { fail Unknown {} }
+        if step.starts_with("b") { fail Busy { wait_ms: std.text.parse_u64(std.text.strip_prefix(step, "b") ?? "") ?? 0 } }
+        let ms = std.text.parse_u64(std.text.strip_prefix(step, "d") ?? step) ?? 0
+        std.tasks.sleep(std.time.millis(ms.to_i64())) ?? {}
+        if step.starts_with("d") { fail Down {} }
+        7
+    }
+
+    fn calls() -> u64 { std.sync.Shared.with_mutex(state, { mut s => s.calls }) }
+}
+
+/// The status, how many ms it took and how many calls the bank got.
+fn hidden_ask(script: str, headers: str) -> (u16, u64, u64) needs { std.tasks.Tasks, std.sys.Clock } {
+    provide { HiddenScript, Gateway.App } {
+        let t0 = std.sys.Clock.now()
+        let r = http.call(.Get, "/rates/${script}", headers)
+        (r.status, (std.sys.Clock.now() - t0) / 1_000_000, HiddenProbe.calls())
+    }
+}
+
+fn hidden_within(script: str, ms: u64) -> (u16, u64, u64) needs { std.tasks.Tasks, std.sys.Clock } {
+    hidden_ask(script, "X-Timeout-Ms: ${ms}\r\n")
+}
+
+test "hidden: a rate as JSON" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock, HiddenScript, Gateway.App } {
+        let r = http.call(.Get, "/rates/20")
+        assert r.status == 200
+        assert std.text.starts_with(r.content_type, "application/json")
+        assert std.json.decode<HiddenWanted>(r.body.as_bytes().to_str() ?? "")? == HiddenWanted { currency: "20", rate: 7 }
+        assert http.call(.Get, "/rates").status == 404
+    }
+}
+
+test "hidden: answers without a second call" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock } {
+        assert hidden_ask("20", "") == (200, 20, 1)
+        assert hidden_ask("u-20", "") == (404, 0, 1)
+    }
+}
+
+test "hidden: waits grow" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock } {
+        assert hidden_ask("d0-20", "") == (200, 120, 2)
+        assert hidden_ask("d10-d10-d10-10", "") == (200, 740, 4)
+        assert hidden_ask("d10-d10-d10-d10-10", "") == (503, 740, 4)
+    }
+}
+
+test "hidden: the bank says how long to wait" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock } {
+        assert hidden_ask("b30-5", "") == (200, 35, 2)
+        assert hidden_ask("d0-b30-d0-5", "") == (200, 535, 4)
+        assert hidden_ask("b1-b1-b1-b1-5", "") == (503, 3, 4)
+    }
+}
+
+test "hidden: the time of the client covers everything" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock } {
+        assert hidden_within("5000", 300) == (504, 300, 1)
+        assert hidden_within("d50-5000", 300) == (504, 300, 2)
+        assert hidden_within("d50-100", 300) == (200, 250, 2)
+        assert hidden_within("d50-d50-5000", 1000) == (504, 1000, 3)
+        assert hidden_ask("9000", "") == (504, 2000, 1)
+        assert hidden_within("9000", 10_000) == (200, 9000, 1)
+    }
+}
+
+test "hidden: no wait that cannot help" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock } {
+        assert hidden_within("b5000-5", 1000) == (504, 0, 1)
+        assert hidden_within("d50-d0-5", 200) == (504, 150, 2)
+        assert hidden_within("b${std.u64.MAX}-5", 1000) == (504, 0, 1)
+    }
+}
+
+test "hidden: headers that make no sense" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock } {
+        for bad in ["0", "10001", "-5", "1.5", "soon", "99999999999999999999999"] {
+            assert hidden_ask("5", "X-Timeout-Ms: ${bad}\r\n") == (400, 0, 0)
+        }
+    }
+}

@@ -1,0 +1,16 @@
+namespace quotes
+
+/// The shop does not sell today.
+pub struct Closed {}
+
+/// Asks one shop for its price in cents. Some shops take long to answer.
+pub shareable service Shop {
+    fn price(shop: str) -> u64 fails { Closed }
+}
+
+@derive(Eq, Show)
+pub enum Answer {
+    Price { cents: u64 },
+    Closed,
+    TooSlow,
+}

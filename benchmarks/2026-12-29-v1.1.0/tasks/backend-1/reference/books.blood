@@ -1,0 +1,79 @@
+namespace shelf
+
+@derive(Eq, Show, std.Json)
+pub struct Book { pub id: u64, pub title: str, pub year: u64, pub read: bool }
+
+@derive(Eq, Show, std.Json)
+pub struct NewBook { pub title: str, pub year: u64 }
+
+/// The title is blank, or the year is after 2100.
+pub struct BadBook {}
+
+impl http.Status for BadBook {
+    fn status(_e: Self) -> u16 { 422 }
+}
+
+/// A reading list.
+@derive(http.Api)
+pub service Shelf {
+    /// The books in the order they came in. `read` leaves only those with that state.
+    @http.get(path: "/books")
+    fn list(read: Option<bool>) -> Vec<Book>
+
+    @http.post(path: "/books", status: 201)
+    @http.body(book)
+    fn add(book: NewBook) -> Book fails { BadBook }
+
+    @http.get(path: "/books/{id}")
+    fn get(id: u64) -> Book fails { std.NotFound }
+
+    @http.post(path: "/books/{id}/finish")
+    fn finish(id: u64) fails { std.NotFound }
+
+    @http.delete(path: "/books/{id}")
+    fn discard(id: u64) fails { std.NotFound }
+}
+
+struct Books { last: u64, all: Vec<Book> }
+
+fn Books.at(b: Books, id: u64) -> u64 fails { std.NotFound } {
+    for i in 0..b.all.len() { if b.all[i].id == id { return i } }
+    fail std.NotFound {}
+}
+
+/// Keeps the books in memory. It starts empty, and the first id is 1.
+pub layer Shelf.Memory: Shelf {
+    let state: std.sync.Shared<std.sync.Mutex<Books>> = std.sync.Shared.new_mutex<Books>(Books { last: 0, all: [] })
+
+    fn list(read: Option<bool>) -> Vec<Book> {
+        std.sync.Shared.with_mutex(state, { mut s =>
+            let out: Vec<Book> = []
+            for b in s.all { if read is .None || read == .Some(b.read) { out.push(b.clone()) } }
+            out
+        })
+    }
+
+    fn add(book: NewBook) -> Book fails { BadBook } {
+        if std.text.trim(book.title).len() == 0 || book.year > 2100 { fail BadBook {} }
+        std.sync.Shared.with_mutex(state, { mut s =>
+            s.last += 1
+            let new = Book { id: s.last, title: book.title.clone(), year: book.year, read: false }
+            s.all.push(new.clone())
+            new
+        })
+    }
+
+    fn get(id: u64) -> Book fails { std.NotFound } {
+        std.sync.Shared.with_mutex(state, { mut s => s.all[s.at(id)?].clone() })
+    }
+
+    fn finish(id: u64) fails { std.NotFound } {
+        std.sync.Shared.with_mutex(state, { mut s => s.all[s.at(id)?].read = true })
+    }
+
+    fn discard(id: u64) fails { std.NotFound } {
+        std.sync.Shared.with_mutex(state, { mut s =>
+            let _ = s.all.remove(s.at(id)?)?
+        })
+    }
+}

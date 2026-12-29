@@ -57,16 +57,16 @@ These are the five situations most likely to hurt a real user that the specs did
 
 Owner: John Vo. Due: 2027-01-05.
 
-- [ ] `T15` Merge the pull request with a merge commit or a rebase, so that each commit reaches the changelog. Done when CI is green on `main`.
-- [ ] `T16` Approve the workflows on Release Please's pull request and merge it. Done when the release exists, and the README and `CITATION.cff` name its version.
-- [ ] `T17` Run `npx skills add LfJohnVo/type-o` in an empty folder, and the PowerShell and shell commands on their own systems. Done when all four skills are in place each time.
-- [ ] `T18` In the repository settings, turn on private vulnerability reporting, require a pull request and passing checks on `main`, and upload `.github/social-preview.png` as the social preview. Done when someone without write access can open the private report form.
+- [x] `T15` Merge the pull request with a merge commit or a rebase, so that each commit reaches the changelog. Done when CI is green on `main`.
+- [x] `T16` Approve the workflows on Release Please's pull request and merge it. Done when the release exists, and the README and `CITATION.cff` name its version. `v1.1.0` came out on 2026-12-29.
+- [x] `T17` Run `npx skills add LfJohnVo/type-o` in an empty folder, and the PowerShell and shell commands on their own systems. Done when all four skills are in place each time. On 2026-12-29 the six commands of the README, with and without a pinned version, left the same files as the `v1.1.0` tag.
+- [x] `T18` In the repository settings, turn on private vulnerability reporting, require a pull request and passing checks on `main`, and upload `.github/social-preview.png` as the social preview. Done when someone without write access can open the private report form.
 - [ ] `T19` Follow the first real drift run, on the next Blood release. Done when its pull request or issue exists and matches the workflow log.
-- [ ] `T20` Check the listings on blood.so and skills.sh. Since 2026-12-29 blood.so shows the project as a source listing, which search engines don't index. It read the repository at `v1.0.1` and checks it again by itself. Then propose the project to the maintained awesome lists for Blood, following each list's rules and saying who maintains it. Done when blood.so shows it as an automatic listing.
+- [ ] `T20` Check the listings on blood.so and skills.sh. Since 2026-12-29 [blood.so](https://blood.so/project/lfjohnvo--type-o/) shows the project as a source listing, which search engines don't index. It read the repository at `v1.0.1`, before the README had a working example and said where the manifests live, and checks it again by itself. skills.sh had no page for the project that day. Then propose the project to the maintained awesome lists for Blood, following each list's rules and saying who maintains it. Done when blood.so shows it as an automatic listing.
 
 ## Block F — First 30 days
 
 Owner: John Vo. Due: 2027-02-04.
 
-- [ ] `T21` Measure whether the skills help. Give the same agent at least five tasks per skill, once with Blood's own skill and once with `type-o` added, and score them with `blood check` and hidden tests. Done when the results are published, whatever they say. Five wins out of five gives p ≈ 0.03 on a one-sided sign test; with one loss, it takes eight tasks.
+- [x] `T21` Measure whether the skills help. Give the same agent at least five tasks per skill, once with Blood's own skill and once with `type-o` added, and score them with `blood check` and hidden tests. Done when the results are published, whatever they say. Five wins out of five gives p ≈ 0.03 on a one-sided sign test; with one loss, it takes eight tasks. Published on 2026-12-29 in [`benchmarks/2026-12-29-v1.1.0`](../../../benchmarks/2026-12-29-v1.1.0/README.md): 20 of 20 in both setups, so it found no difference.
 - [ ] `T22` Review the month: days the pin lagged behind Blood, installs, clones, and issues from people outside the project. Done when each elephant in the premortem has a decision.

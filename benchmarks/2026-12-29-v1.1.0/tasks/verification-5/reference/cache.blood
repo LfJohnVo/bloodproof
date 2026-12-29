@@ -1,0 +1,70 @@
+namespace recent
+
+/// Keeps the values that were used last, `capacity` of them at most.
+pub struct Cache {
+    capacity: u64,
+    values: Map<str, u64>,
+    /// The keys, the one used longest ago first.
+    order: Vec<str>,
+}
+
+pub fn Cache.new(capacity: u64) -> Cache {
+    Cache { capacity, values: Map.new<str, u64>(), order: [] }
+}
+
+pub fn Cache.len(c: Cache) -> u64 { c.values.len() }
+
+fn Cache.touch(mut c: Cache, key: str) {
+    for i in 0..c.order.len() {
+        if c.order[i] == key {
+            let moved = c.order.remove(i) ?? return
+            c.order.push(move moved)
+            return
+        }
+    }
+}
+
+pub fn Cache.get(mut c: Cache, key: str) -> Option<u64> {
+    let found = c.values.lookup(key)
+    if found is .Some(_) { c.touch(key) }
+    found
+}
+
+/// The value of `key`, without counting as a use.
+pub fn Cache.peek(c: Cache, key: str) -> Option<u64> { c.values.lookup(key) }
+
+/// Stores a value and returns the key that had to go for it.
+pub fn Cache.put(mut c: Cache, key: str, value: u64) -> Option<str> {
+    if c.capacity == 0 { return .None }
+    if c.values.contains(key) {
+        c.values.insert(key.clone(), value)
+        c.touch(key)
+        return .None
+    }
+    let gone: Option<str> = .None
+    if c.values.len() == c.capacity {
+        let oldest = c.order.remove(0) ?? ""
+        let _ = c.values.remove(oldest)
+        gone = .Some(move oldest)
+    }
+    c.order.push(key.clone())
+    c.values.insert(key.clone(), value)
+    gone
+}
+
+pub fn Cache.remove(mut c: Cache, key: str) -> Option<u64> {
+    for i in 0..c.order.len() {
+        if c.order[i] == key {
+            let _ = c.order.remove(i) ?? ""
+            break
+        }
+    }
+    c.values.remove(key)
+}
+
+/// The keys, the one used last first.
+pub fn Cache.keys(c: Cache) -> Vec<str> {
+    let out: Vec<str> = []
+    for i in 0..c.order.len() { out.push(c.order[c.order.len() - 1 - i].clone()) }
+    out
+}

@@ -1,0 +1,62 @@
+namespace jobtrace
+
+@derive(Eq, Show)
+pub enum Outcome {
+    Done,
+    Skipped,
+    Failed { reason: str },
+    TimedOut { after_ms: u64 },
+}
+
+pub struct Step {
+    pub name: str,
+    pub start_ns: u64,
+    pub end_ns: u64,
+    pub outcome: Outcome,
+}
+
+fn status_of(o: Outcome) -> otel.SpanStatus {
+    match o {
+        .Done => otel.SpanStatus.ok()
+        .Skipped => otel.SpanStatus.unset()
+        .Failed { reason } => otel.SpanStatus.error(reason)
+        .TimedOut { after_ms } => otel.SpanStatus { code: .Error, message: "timed out after $after_ms ms" }
+    }
+}
+
+/// Records a job as one span per step below a root span. The root ends with the last step. It is
+/// `Ok` when no step failed, and otherwise carries the status of the last step that did.
+pub fn record(job: str, steps: [Step], seed: u64) -> Vec<otel.SpanData> {
+    let tracer = otel.Tracer.seeded(otel.TracerConfig {}, seed)
+    let started = if steps.len() == 0 { 0u64 } else { steps[0].start_ns }
+    let root = tracer.start_root(job, started)
+    let spans: Vec<otel.SpanData> = []
+    let total = otel.SpanStatus.unset()
+    let ended = started
+    for step in steps {
+        let span = tracer.start_span(step.name, .Internal, .Some(root.context.clone()), step.start_ns)
+        let status = status_of(step.outcome)
+        span.set_status(status.code, status.message)
+        if status.code == .Error { total.update(status.code, status.message) }
+        if step.end_ns > ended { ended = step.end_ns }
+        if span.finish(step.end_ns) is .Some(data) { spans.push(data) }
+    }
+    if total.code == .Unset { total.update(.Ok, "") }
+    root.set_status(total.code, total.message)
+    if root.finish(ended) is .Some(data) { spans.push(data) }
+    spans
+}
+
+/// One line per span: its name, its status and how long it took, in whole milliseconds.
+pub fn report(spans: [otel.SpanData]) -> str {
+    let out = ""
+    for s in spans {
+        let status = match s.status.code {
+            .Unset => "-"
+            .Ok => "ok"
+            .Error => if s.status.message.is_empty() { "error" } else { "error: ${s.status.message}" }
+        }
+        out.push("${s.name} [$status] ${s.duration_ns() / 1_000_000}ms\n")
+    }
+    out
+}

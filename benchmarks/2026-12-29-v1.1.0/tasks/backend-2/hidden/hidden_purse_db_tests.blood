@@ -1,0 +1,109 @@
+namespace purse
+
+fn hidden_setup() needs { sql.Db } fails { Taken, sql.Error } {
+    create_tables()?
+    open("ann", 100)?
+    open("bob", 20)?
+    open("cid", 0)?
+}
+
+fn hidden_moves() -> i64 needs { sql.Db } fails { sql.Error } { sql"SELECT count(*) FROM moves".scalar<i64>()? }
+
+enum HiddenOutcome { Moved, Bad, Missing { id: str }, Few { points: i64 }, Broken }
+
+fn hidden_outcome(sender: str, receiver: str, points: i64) -> HiddenOutcome needs { sql.Db } {
+    try {
+        let _ = give(sender, receiver, points, "x")?
+        .Moved
+    } catch {
+        BadGift {} => .Bad
+        NoAccount { id } => .Missing { id }
+        TooFewPoints { points } => .Few { points }
+        _ => .Broken
+    }
+}
+
+test "hidden: open accounts" {
+    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
+        hidden_setup()?
+        assert points_of("ann")? == 100
+        assert points_of("cid")? == 0
+        assert try { open("ann", 5)?; false } catch { Taken {} => true, _ => false }
+        assert points_of("ann")? == 100
+        assert try { let _ = points_of("dee")?; false } catch { NoAccount { id } => id == "dee", _ => false }
+    }
+}
+
+test "hidden: a gift moves the points" {
+    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
+        hidden_setup()?
+        let first = give("ann", "bob", 30, "lunch")?
+        let second = give("bob", "cid", 50, "it's \"all\"; DROP TABLE moves; -- é")?
+        assert second > first
+        assert points_of("ann")? == 70
+        assert points_of("bob")? == 0
+        assert points_of("cid")? == 50
+        assert lines("bob", .None, 10)? == [
+            Line { move_id: second, other: "cid", points: -50, note: "it's \"all\"; DROP TABLE moves; -- é" },
+            Line { move_id: first, other: "ann", points: 30, note: "lunch" },
+        ]
+    }
+}
+
+test "hidden: gifts that are refused" {
+    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
+        hidden_setup()?
+        assert hidden_outcome("ann", "bob", 101) is .Few { points: 100 }
+        assert hidden_outcome("cid", "bob", 1) is .Few { points: 0 }
+        assert hidden_outcome("ann", "bob", 0) is .Bad
+        assert hidden_outcome("ann", "bob", -5) is .Bad
+        assert hidden_outcome("ann", "ann", 5) is .Bad
+        assert if hidden_outcome("dee", "eve", 5) is .Missing { id } { id == "dee" } else { false }
+        assert if hidden_outcome("ann", "eve", 500) is .Missing { id } { id == "eve" } else { false }
+        assert points_of("ann")? == 100
+        assert points_of("bob")? == 20
+        assert hidden_moves()? == 0
+        assert hidden_outcome("ann", "bob", 100) is .Moved
+    }
+}
+
+test "hidden: a gift that breaks off in the middle leaves nothing" {
+    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
+        hidden_setup()?
+        sql.exec_script("
+            CREATE TRIGGER t1 BEFORE UPDATE ON accounts WHEN NEW.id = 'bob' AND NEW.points = 33 BEGIN SELECT RAISE(ABORT, 'no'); END;
+            CREATE TRIGGER t2 BEFORE UPDATE ON accounts WHEN NEW.id = 'ann' AND NEW.points = 86 BEGIN SELECT RAISE(ABORT, 'no'); END;
+            CREATE TRIGGER t3 BEFORE INSERT ON moves WHEN NEW.points = 15 BEGIN SELECT RAISE(ABORT, 'no'); END;
+        ")?
+        for points in [13i64, 14, 15] {
+            assert hidden_outcome("ann", "bob", points) is .Broken
+            assert points_of("ann")? == 100
+            assert points_of("bob")? == 20
+            assert hidden_moves()? == 0
+        }
+        assert hidden_outcome("ann", "bob", 16) is .Moved
+        assert points_of("ann")? == 84
+        assert points_of("bob")? == 36
+        assert hidden_moves()? == 1
+    }
+}
+
+test "hidden: paging through the lines" {
+    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
+        hidden_setup()?
+        for i in 1..8 { let _ = give("ann", if i % 3 == 0 { "cid" } else { "bob" }, i.to_i64(), "gift ${i}")? }
+        let page = lines("ann", .None, 3)?
+        assert page.len() == 3
+        assert page[0].note == "gift 7" && page[0].points == -7
+        assert page[2].note == "gift 5"
+        let next = lines("ann", .Some(page[2].move_id), 3)?
+        assert next.len() == 3
+        assert next[0].note == "gift 4"
+        assert next[1].other == "cid"
+        let last = lines("ann", .Some(next[2].move_id), 3)?
+        assert last.len() == 1 && last[0].note == "gift 1"
+        assert lines("cid", .None, 10)?.len() == 2
+        assert lines("cid", .None, 0)?.len() == 0
+        assert lines("dee", .None, 10)?.len() == 0
+    }
+}

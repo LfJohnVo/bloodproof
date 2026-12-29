@@ -155,7 +155,7 @@ Nothing is merged automatically.
 - **One Blood release at a time.** The skills are verified only against the release in [`BLOOD_VERSION`](BLOOD_VERSION). On another release, some APIs may differ.
 - **Linux x86-64 only in CI.** The installers support Windows and macOS, but the examples aren't tested there.
 - **Not ready for production.** Blood's [cryptography and TLS are unaudited](https://github.com/anomalyco/blood/blob/dev/pkg/README.md), and `http` and `sql.pg` depend on them.
-- **No agent benchmark yet.** CI proves that the examples compile and pass. It doesn't measure how much better an agent performs with these skills.
+- **No measured gain yet.** In a [benchmark of 20 small tasks](benchmarks/2026-12-29-v1.1.0/), Claude Sonnet solved all of them both with Blood's own skill alone and with `type-o` added. The tasks were too easy to show a difference, so whether the skills help on harder work is still open.
 
 ## Other ways to install
 

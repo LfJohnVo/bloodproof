@@ -1,0 +1,62 @@
+namespace chime
+
+fn hidden_le(bytes: [u8], at: u64, n: u64) -> u64 {
+    let v = 0u64
+    for i in 0..n { v = v * 256 + bytes[at + n - 1 - i].to_u64() }
+    v
+}
+
+test "hidden: a studio file is 24-bit stereo" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/out")?
+        save("/out/a.wav", [Note { hz: 400, ms: 10 }], .Studio)?
+        let got = std.sys.Fs.read("/out/a.wav")?
+        assert hidden_le(got, 22, 2) == 2
+        assert hidden_le(got, 24, 4) == 8000
+        assert hidden_le(got, 34, 2) == 24
+        assert got.len() == 44 + 80 * 2 * 3
+    }
+}
+
+test "hidden: a phone file is 16-bit stereo" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/out")?
+        save("/out/a.wav", [Note { hz: 400, ms: 10 }], .Phone)?
+        let got = std.sys.Fs.read("/out/a.wav")?
+        assert hidden_le(got, 22, 2) == 2
+        assert hidden_le(got, 34, 2) == 16
+        assert got.len() == 44 + 80 * 2 * 2
+    }
+}
+
+test "hidden: both files hold the same sound" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/out")?
+        let notes = [Note { hz: 800, ms: 5 }, Note { hz: 0, ms: 5 }]
+        let want = render(notes)
+        for p in save_set("/out", "ding", notes)? {
+            let got = audio.decode_wav(std.sys.Fs.read(p)?)?
+            assert got.sample_rate == 8000
+            assert got.samples.len() == want.samples.len()
+            for i in 0..want.samples.len() {
+                let off = got.samples[i] - want.samples[i]
+                assert off < 0.001 && off > -0.001
+            }
+        }
+    }
+}
+
+test "hidden: a file that cannot be written is an audio.Error that names it" {
+    provide { std.sys.MemFs } {
+        let said = ""
+        try { save("/nowhere/a.wav", [Note { hz: 400, ms: 10 }], .Studio)? } catch {
+            audio.Error { detail } => { said = detail.clone() }
+        }
+        assert said == "failed to write WAV '/nowhere/a.wav'"
+        said = ""
+        try { save("/nowhere/a.wav", [Note { hz: 400, ms: 10 }], .Phone)? } catch {
+            audio.Error { detail } => { said = detail.clone() }
+        }
+        assert said == "failed to write 16-bit WAV '/nowhere/a.wav'"
+    }
+}

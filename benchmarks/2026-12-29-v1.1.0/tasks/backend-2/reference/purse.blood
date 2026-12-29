@@ -1,0 +1,54 @@
+namespace purse
+
+pub struct Taken {}
+pub struct NoAccount { pub id: str }
+pub struct TooFewPoints { pub points: i64 }
+pub struct BadGift {}
+
+/// A move as one of its two accounts sees it.
+@derive(Eq, Show)
+pub struct Line { pub move_id: i64, pub other: str, pub points: i64, pub note: str }
+
+@derive(sql.Row)
+struct Stored { id: i64, sender: str, receiver: str, points: i64, note: str }
+
+pub fn open(id: str, points: i64) needs { sql.Db } fails { Taken, sql.Error } {
+    try {
+        let _ = sql"INSERT INTO accounts (id, points) VALUES ($id, $points)".exec()?
+    } catch {
+        sql.Error.UniqueViolation => fail Taken {}
+        _ => ?
+    }
+}
+
+pub fn points_of(id: str) -> i64 needs { sql.Db } fails { NoAccount, sql.Error } {
+    sql"SELECT points FROM accounts WHERE id = $id".scalar_opt<i64>()? ?? fail NoAccount { id: id.clone() }
+}
+
+pub fn give(sender: str, receiver: str, points: i64, note: str) -> i64 needs { sql.Db } fails { BadGift, NoAccount, TooFewPoints, sql.Error } {
+    if points <= 0 || sender == receiver { fail BadGift {} }
+    sql.tx_write({ mut tx =>
+        let has = tx.scalar_opt<i64>(sql"SELECT points FROM accounts WHERE id = $sender")? ?? fail NoAccount { id: sender.clone() }
+        if tx.scalar_opt<i64>(sql"SELECT points FROM accounts WHERE id = $receiver")? is .None { fail NoAccount { id: receiver.clone() } }
+        if has < points { fail TooFewPoints { points: has } }
+        let _ = tx.exec(sql"UPDATE accounts SET points = points - $points WHERE id = $sender")?
+        let _ = tx.exec(sql"UPDATE accounts SET points = points + $points WHERE id = $receiver")?
+        tx.scalar<i64>(sql"INSERT INTO moves (sender, receiver, points, note) VALUES ($sender, $receiver, $points, $note) RETURNING id")?
+    })?
+}
+
+pub fn lines(id: str, before: Option<i64>, limit: u64) -> Vec<Line> needs { sql.Db } fails { sql.Error } {
+    let top = before ?? std.i64.MAX
+    let most = if limit > 1_000_000_000 { std.i64.MAX } else { limit.to_i64() }
+    let out: Vec<Line> = []
+    for m in sql"SELECT id, sender, receiver, points, note FROM moves WHERE (sender = $id OR receiver = $id) AND id < $top ORDER BY id DESC LIMIT $most".query_as<Stored>()? {
+        let sent = m.sender == id
+        out.push(Line {
+            move_id: m.id
+            other: if sent { m.receiver.clone() } else { m.sender.clone() }
+            points: if sent { -m.points } else { m.points }
+            note: m.note.clone()
+        })
+    }
+    out
+}

@@ -1,0 +1,88 @@
+namespace post
+
+struct HiddenScript { calls: Vec<str>, at: Vec<u64> }
+
+service HiddenProbe {
+    fn calls() -> Vec<str>
+    fn gaps_ms() -> Vec<u64>
+}
+
+/// Unavailable for the first `away` calls. An address with "gone" in it bounces.
+layer HiddenScripted(away: u64): Mailer, HiddenProbe needs { std.sys.Clock } {
+    let state: std.sync.Shared<std.sync.Mutex<HiddenScript>> = std.sync.Shared.new_mutex<HiddenScript>(HiddenScript { calls: [], at: [] })
+    fn send(to: str, body: str) -> u64 fails { Bounced, Unavailable } {
+        let now = std.sys.Clock.now()
+        let n = std.sync.Shared.with_mutex(state, { mut s =>
+            s.calls.push("$to|$body")
+            s.at.push(now)
+            s.calls.len()
+        })
+        if to.contains("gone") { fail Bounced { to: to.clone() } }
+        if n <= away { fail Unavailable { detail: "call $n" } }
+        n * 100
+    }
+    fn calls() -> Vec<str> { std.sync.Shared.with_mutex(state, { mut s => s.calls.clone() }) }
+    fn gaps_ms() -> Vec<u64> {
+        std.sync.Shared.with_mutex(state, { mut s =>
+            let out: Vec<u64> = []
+            for i in 1..s.at.len() { out.push((s.at[i] - s.at[i - 1]) / 1_000_000) }
+            out
+        })
+    }
+}
+
+test "hidden: a send that works is not repeated" {
+    provide { std.sys.Clock.Test, HiddenScripted(0), Mailer.Retry(5, 100) } {
+        assert Mailer.send("ana", "hi")? == 100
+        assert HiddenProbe.calls().len() == 1
+        assert std.sys.Clock.Test.reading() == 0
+    }
+}
+
+test "hidden: the waits double between attempts" {
+    provide { std.sys.Clock.Test, HiddenScripted(3), Mailer.Retry(5, 100) } {
+        assert Mailer.send("ana", "hi")? == 400
+        assert HiddenProbe.gaps_ms() == [100, 200, 400]
+        assert HiddenProbe.calls() == ["ana|hi", "ana|hi", "ana|hi", "ana|hi"]
+    }
+}
+
+test "hidden: the last failure is reported, without a sleep after it" {
+    provide { std.sys.Clock.Test, HiddenScripted(9), Mailer.Retry(3, 50) } {
+        let said = ""
+        try { let _ = Mailer.send("ana", "hi")? } catch {
+            Unavailable { detail } => { said = detail.clone() }
+            _ => ?
+        }
+        assert said == "call 3"
+        assert HiddenProbe.calls().len() == 3
+        assert std.sys.Clock.Test.reading() == 150_000_000
+    }
+}
+
+test "hidden: a bounce is not repeated" {
+    provide { std.sys.Clock.Test, HiddenScripted(0), Mailer.Retry(4, 100) } {
+        let who = ""
+        try { let _ = Mailer.send("gone@x", "hi")? } catch {
+            Bounced { to } => { who = to.clone() }
+            _ => ?
+        }
+        assert who == "gone@x"
+        assert HiddenProbe.calls().len() == 1
+        assert std.sys.Clock.Test.reading() == 0
+    }
+}
+
+test "hidden: send_all sorts the results" {
+    provide { std.sys.Clock.Test, HiddenScripted(1) } {
+        let r = send_all(["ana", "gone1", "bo", "gone2", "cy"], "hi")
+        assert r == Report { sent: [300, 500], bounced: ["gone1", "gone2"], unavailable: ["ana"] }
+    }
+}
+
+test "hidden: send_all through the retry layer" {
+    provide { std.sys.Clock.Test, HiddenScripted(1), Mailer.Retry(2, 10) } {
+        let r = send_all(["ana", "gone1", "bo"], "hi")
+        assert r == Report { sent: [200, 400], bounced: ["gone1"], unavailable: [] }
+    }
+}

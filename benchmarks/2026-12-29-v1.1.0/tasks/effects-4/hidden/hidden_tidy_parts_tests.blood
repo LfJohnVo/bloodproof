@@ -1,0 +1,73 @@
+namespace tidy
+
+layer HiddenStubborn(name: str): std.sys.Fs needs { std.sys.Fs } {
+    fn remove(path: str) fails { std.sys.IoError } {
+        if path.ends_with(name) { fail std.sys.IoError { kind: .Denied, path: path.clone() } }
+        std.sys.Fs.remove(path)?
+    }
+    ..
+}
+
+fn hidden_bad() -> str needs { std.sys.Env } {
+    let said = ""
+    try { let _ = settings()? } catch { BadSetting { name } => { said = name.clone() } }
+    said
+}
+
+test "hidden: settings come from the environment alone" {
+    provide { std.sys.Env.Test } {
+        assert hidden_bad() == "TIDY_DIR"
+        std.sys.Env.Test.set("TIDY_DIR", "")
+        assert hidden_bad() == "TIDY_DIR"
+        std.sys.Env.Test.set("TIDY_DIR", "/dumps")
+        let s = settings()?
+        assert s.dir == "/dumps"
+        assert s.keep_days == 14
+        std.sys.Env.Test.set("TIDY_KEEP_DAYS", "3")
+        assert settings()?.keep_days == 3
+        std.sys.Env.Test.set("TIDY_KEEP_DAYS", "soon")
+        assert hidden_bad() == "TIDY_KEEP_DAYS"
+    }
+}
+
+fn hidden_dumps() needs { std.sys.Fs, std.sys.Clock.TestControl } fails { std.sys.IoError } {
+    std.sys.Clock.Test.advance(std.time.seconds(86_400 * 40 + 3_600))
+    std.sys.Fs.make_dir_all("/dumps")?
+    let files = ["db-1970-02-10.dump", "db-1970-02-07.dump", "db-1970-01-20.dump", "db-1970-02-06.dump", "db-1970-13-01.dump",
+        "db-1970-01-01.dump.gz", "notes.txt", "xdb-1970-01-01.dump", "db-1970-01-05.dump", "db-1971-01-01.dump"]
+    for f in files { std.sys.Fs.write_atomic("/dumps/$f", "x")? }
+}
+
+test "hidden: prune deletes what is older than the retention time" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        hidden_dumps()?
+        let done = prune(Settings { dir: "/dumps", keep_days: 3 })?
+        assert done == Pruned { deleted: ["db-1970-01-05.dump", "db-1970-01-20.dump", "db-1970-02-06.dump"], stuck: [] }
+        assert std.sys.Fs.list("/dumps")?.len() == 7
+        assert prune(Settings { dir: "/dumps", keep_days: 0 })?.deleted == ["db-1970-02-07.dump"]
+    }
+}
+
+test "hidden: a stuck dump does not stop the others" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, HiddenStubborn("db-1970-01-05.dump") } {
+        hidden_dumps()?
+        let done = prune(Settings { dir: "/dumps", keep_days: 20 })?
+        assert done == Pruned { deleted: ["db-1970-01-20.dump"], stuck: ["db-1970-01-05.dump"] }
+    }
+}
+
+test "hidden: a missing directory is an error" {
+    provide { std.sys.MemFs, std.sys.Clock.Test } {
+        let failed = false
+        try { let _ = prune(Settings { dir: "/nope", keep_days: 1 })? } catch { std.sys.IoError { .. } => { failed = true } }
+        assert failed
+    }
+}
+
+test "hidden: the report only prints" {
+    provide { std.sys.Stdio.Capture } {
+        report(Pruned { deleted: ["a", "b"], stuck: ["c"] })?
+        assert std.sys.Stdio.Capture.stdout_text()? == "deleted a\ndeleted b\n"
+        assert std.sys.Stdio.Capture.stderr_text()? == "cannot delete c\n"
+    }
+}

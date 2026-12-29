@@ -1,0 +1,75 @@
+namespace meter
+
+const BOUNDS: [u64; 3] = [10, 100, 1000]
+
+@derive(Eq, Ord)
+struct Key { route: str, method: str, status: u16 }
+
+struct Count { key: Key, n: u64 }
+
+struct Times { route: str, within: [u64; 3], sum: u64, n: u64 }
+
+struct Totals { counts: Vec<Count>, times: Vec<Times> }
+
+fn Totals.add(mut t: Totals, key: Key, ms: u64) {
+    let c = 0u64
+    loop {
+        if c == t.counts.len() || t.counts[c].key >= key { break }
+        c += 1
+    }
+    if c == t.counts.len() || t.counts[c].key != key { t.counts.insert(c, Count { key: key.clone(), n: 0 }) ?? {} }
+    t.counts[c].n += 1
+
+    let r = 0u64
+    loop {
+        if r == t.times.len() || t.times[r].route >= key.route { break }
+        r += 1
+    }
+    if r == t.times.len() || t.times[r].route != key.route {
+        t.times.insert(r, Times { route: key.route.clone(), within: [0, 0, 0], sum: 0, n: 0 }) ?? {}
+    }
+    for i in 0..3 { if ms <= BOUNDS[i] { t.times[r].within[i] += 1 } }
+    t.times[r].sum += ms
+    t.times[r].n += 1
+}
+
+fn Totals.text(t: Totals) -> str {
+    let out = "# TYPE http_requests_total counter\n"
+    for c in t.counts {
+        out.push("http_requests_total{route=\"${c.key.route}\",method=\"${c.key.method}\",status=\"${c.key.status}\"} ${c.n}\n")
+    }
+    out.push("# TYPE http_request_ms histogram\n")
+    for h in t.times {
+        for i in 0..3 { out.push("http_request_ms_bucket{route=\"${h.route}\",le=\"${BOUNDS[i]}\"} ${h.within[i]}\n") }
+        out.push("http_request_ms_bucket{route=\"${h.route}\",le=\"+Inf\"} ${h.n}\n")
+        out.push("http_request_ms_sum{route=\"${h.route}\"} ${h.sum}\n")
+        out.push("http_request_ms_count{route=\"${h.route}\"} ${h.n}\n")
+    }
+    out
+}
+
+const METRICS: str = "/metrics"
+
+pub layer Metered: http.App needs { http.App, std.sys.Clock } {
+    let state: std.sync.Shared<std.sync.Mutex<Totals>> = std.sync.Shared.new_mutex<Totals>(Totals { counts: [], times: [] })
+
+    fn routes(mut b: http.RouterBuilder) fails { http.RouteConflict } {
+        http.App.routes(mut b)?
+        b.add(.Get, METRICS, std.u32.MAX - 1)?
+    }
+
+    fn handle(mut req: http.Request) -> http.Response {
+        let route = "none"
+        if req.route_pattern() is .Some(p) { route = "${p}" }
+        if route == METRICS {
+            let text = std.sync.Shared.with_mutex(state, { mut s => s.text() })
+            return http.Response.text(200, text).with_content_type("text/plain; version=0.0.4")
+        }
+        let method = http.method_name(req.method())
+        let start = std.sys.Clock.now()
+        let answer = http.App.handle(mut req)
+        let ms = (std.sys.Clock.now() - start) / 1_000_000
+        std.sync.Shared.with_mutex(state, { mut s => s.add(Key { route: route.clone(), method: method.clone(), status: answer.status }, ms) })
+        answer
+    }
+}

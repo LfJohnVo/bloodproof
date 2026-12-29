@@ -1,0 +1,102 @@
+namespace orders
+
+shareable service HiddenProbe {
+    fn calls() -> u64
+}
+
+struct HiddenLog { calls: u64 }
+
+/// "fish" is sold out, "late" takes five seconds, and "flaky" gets no answer on the first call of all.
+layer HiddenCook: Kitchen, HiddenProbe needs { std.sys.Clock } {
+    let state: std.sync.Shared<std.sync.Mutex<HiddenLog>> = std.sync.Shared.new_mutex<HiddenLog>(HiddenLog { calls: 0 })
+
+    fn place(order: Order) -> Ticket fails { SoldOut, NoAnswer } {
+        let n = std.sync.Shared.with_mutex(state, { mut s =>
+            s.calls += 1
+            s.calls
+        })
+        if order.dish == "late" { std.sys.Clock.sleep(std.time.seconds(5)) }
+        if order.dish == "fish" { fail SoldOut {} }
+        if order.dish == "flaky" && n == 1 { fail NoAnswer {} }
+        Ticket { number: n, dish: order.dish.clone(), count: order.count }
+    }
+
+    fn calls() -> u64 { std.sync.Shared.with_mutex(state, { mut s => s.calls }) }
+}
+
+fn hidden_ask(key: str, dish: str, count: u64) -> Reply needs { Desk } { Desk.request(key, Order { dish: dish.clone(), count }) }
+
+fn hidden_placed(number: u64, dish: str, count: u64, again: bool) -> Reply {
+    .Placed { ticket: Ticket { number, dish: dish.clone(), count }, again }
+}
+
+test "hidden: an order is placed once" {
+    provide { std.sys.Clock.Test, HiddenCook, Desk.Once } {
+        assert hidden_ask("k1", "soup", 2) == hidden_placed(1, "soup", 2, false)
+        assert hidden_ask("k1", "soup", 2) == hidden_placed(1, "soup", 2, true)
+        assert hidden_ask("k1", "soup", 2) == hidden_placed(1, "soup", 2, true)
+        assert HiddenProbe.calls() == 1
+        assert hidden_ask("k2", "soup", 2) == hidden_placed(2, "soup", 2, false)
+    }
+}
+
+test "hidden: a key belongs to one order" {
+    provide { std.sys.Clock.Test, HiddenCook, Desk.Once } {
+        assert hidden_ask("k1", "soup", 2) == hidden_placed(1, "soup", 2, false)
+        assert hidden_ask("k1", "soup", 3) == .KeyInUse
+        assert hidden_ask("k1", "stew", 2) == .KeyInUse
+        assert HiddenProbe.calls() == 1
+        assert hidden_ask("k1", "soup", 2) == hidden_placed(1, "soup", 2, true)
+    }
+}
+
+test "hidden: sold out is kept, no answer is not" {
+    provide { std.sys.Clock.Test, HiddenCook, Desk.Once } {
+        assert hidden_ask("k1", "flaky", 1) == .NoAnswer
+        assert hidden_ask("k1", "flaky", 1) == hidden_placed(2, "flaky", 1, false)
+        assert hidden_ask("k2", "fish", 1) == .SoldOut { again: false }
+        assert hidden_ask("k2", "fish", 1) == .SoldOut { again: true }
+        assert HiddenProbe.calls() == 3
+    }
+}
+
+test "hidden: a key without an answer is free for another order" {
+    provide { std.sys.Clock.Test, HiddenCook, Desk.Once } {
+        assert hidden_ask("k1", "flaky", 1) == .NoAnswer
+        assert hidden_ask("k1", "soup", 4) == hidden_placed(2, "soup", 4, false)
+    }
+}
+
+test "hidden: a key is kept for a day" {
+    provide { std.sys.Clock.Test, HiddenCook, Desk.Once } {
+        assert hidden_ask("k1", "soup", 1) == hidden_placed(1, "soup", 1, false)
+        std.sys.Clock.Test.advance(std.time.seconds(23 * 3600))
+        assert hidden_ask("k1", "soup", 1) == hidden_placed(1, "soup", 1, true)
+        std.sys.Clock.Test.advance(std.time.seconds(2 * 3600))
+        assert hidden_ask("k1", "stew", 4) == hidden_placed(2, "stew", 4, false)
+        assert hidden_ask("k1", "stew", 4) == hidden_placed(2, "stew", 4, true)
+    }
+}
+
+/// Sends one request each second, all while the first one is still in the kitchen.
+fn hidden_each_second(keys: [str], counts: [u64]) -> Vec<Reply> needs { Desk, std.sys.Clock, std.tasks.Tasks } {
+    std.tasks.for_n_bounded(keys.len(), keys.len(), { i =>
+        std.sys.Clock.sleep(std.time.seconds(i.to_i64()))
+        hidden_ask(keys[i], "late", counts[i])
+    })
+}
+
+test "hidden: the same request twice at once" {
+    provide { std.tasks.Tasks.Deterministic, std.tasks.SimClock, HiddenCook, Desk.Once } {
+        let t0 = std.sys.Clock.now()
+        let got = hidden_each_second(["k1", "k1", "k2", "k1"], [1, 1, 1, 9])
+        assert got[0] == hidden_placed(1, "late", 1, false)
+        assert got[1] == .Running
+        assert got[2] == hidden_placed(2, "late", 1, false)
+        assert got[3] == .KeyInUse
+        assert HiddenProbe.calls() == 2
+        assert (std.sys.Clock.now() - t0) / 1_000_000 == 7000
+        assert hidden_ask("k1", "late", 1) == hidden_placed(1, "late", 1, true)
+        assert HiddenProbe.calls() == 2
+    }
+}

@@ -1,0 +1,41 @@
+namespace tidy
+
+/// Deletes the database dumps that are older than the retention time.
+///
+/// `TIDY_DIR` names the directory. `TIDY_KEEP_DAYS` is the retention time, 14 days when not set.
+/// A dump is called `db-YYYY-MM-DD.dump`. Other files are none of our business.
+pub fn main() {
+    provide { std.sys.Host } {
+        let dir = std.sys.Env.var("TIDY_DIR") ?? ""
+        if dir.is_empty() {
+            std.sys.Stdio.eprintln("TIDY_DIR is not set")
+            return
+        }
+        let raw = std.sys.Env.var("TIDY_KEEP_DAYS") ?? "14"
+        let parsed: Option<u64> = .None
+        try { parsed = .Some(std.text.parse_u64(raw)?) } catch { _ => {} }
+        if parsed is .Some(keep) {
+            let today = std.time.days_from_civil(std.time.utc(std.sys.Clock.wall()).date)
+            let names: Vec<str> = []
+            try { for e in std.sys.Fs.list(dir)? { names.push(e.name.clone()) } } catch {
+                std.sys.IoError { .. } => std.sys.Stdio.eprintln("cannot read $dir")
+            }
+            for name in names {
+                let stem = std.text.strip_suffix(std.text.strip_prefix(name, "db-") ?? "", ".dump") ?? ""
+                if stem.len() != 10 { continue }
+                let day: Option<std.time.Date> = .None
+                try { day = .Some(std.time.parse_date(stem)?) } catch { _ => {} }
+                if day is .Some(d) && today - std.time.days_from_civil(d) > keep.to_i64() {
+                    try {
+                        std.sys.Fs.remove("$dir/$name")?
+                        std.sys.Stdio.write_out("deleted $name\n")?
+                    } catch {
+                        std.sys.IoError { .. } => std.sys.Stdio.eprintln("cannot delete $name")
+                    }
+                }
+            }
+        } else {
+            std.sys.Stdio.eprintln("TIDY_KEEP_DAYS is not a number of days: $raw")
+        }
+    }
+}

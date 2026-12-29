@@ -1,0 +1,10 @@
+namespace chime
+
+test "both files are written" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.make_dir_all("/out")?
+        let paths = save_set("/out", "ding", [Note { hz: 400, ms: 10 }])?
+        assert paths == ["/out/ding.wav", "/out/ding.phone.wav"]
+        for p in paths { assert std.sys.Fs.read(p)?.len() > 44 }
+    }
+}

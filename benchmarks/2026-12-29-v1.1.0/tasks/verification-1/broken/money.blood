@@ -1,0 +1,27 @@
+namespace till
+
+/// A discount, 0 to 100.
+pub type Percent = u64 where self <= 100
+
+/// Between 1 and 12 payments.
+pub type Parts = u64 where self >= 1 && self <= 12
+
+pub fn parse_percent(text: str) -> Option<Percent> {
+    let trimmed = std.text.trim(text)
+    let digits = std.text.strip_suffix(trimmed, "%") ?? trimmed
+    let n = std.text.parse_u64(digits) ?? return .None
+    Percent.check(n)
+}
+
+pub fn discounted(cents: u64, off: Percent) -> u64 ensures { r => r <= cents } {
+    let keep = 100 - off
+    cents * keep / 100
+}
+
+pub fn split(total: u64, parts: Parts) -> Vec<u64> ensures { r => r.len() == parts } {
+    let out: Vec<u64> = []
+    for i in 0..parts { out.push(total / parts + (if i < total % parts { 1 } else { 0 })) }
+    out
+}
+
+pub fn change(due: u64, paid: u64) -> u64 requires paid >= due { paid - due }

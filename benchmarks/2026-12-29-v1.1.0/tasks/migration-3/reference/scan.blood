@@ -1,0 +1,57 @@
+namespace srcscan
+
+/// What to look for below `root`.
+pub struct Query {
+    pub root: str,
+    /// Only files whose name ends with this. Empty matches every file.
+    pub suffix: str = "",
+    /// How many levels below the root to look at. 0 is the whole tree.
+    pub depth: u64 = 0,
+    /// Patterns to leave out, written like the lines of a `.gitignore`.
+    pub skip: Vec<str> = [],
+}
+
+@derive(Eq, Show)
+pub struct Found {
+    /// Path below the root, with `/` between the parts.
+    pub rel: str,
+    pub name: str,
+    pub depth: u64,
+}
+
+/// The files that match `q`, in listing order.
+pub fn scan(q: Query) -> Vec<Found> needs { std.sys.Fs } {
+    let w = open_walk(q)
+    let found: Vec<Found> = []
+    loop {
+        let e = w.next() ?? break
+        if e.kind == .File && e.name.to_str_lossy().ends_with(q.suffix) {
+            found.push(Found { rel: e.rel.to_str_lossy(), name: e.name.to_str_lossy(), depth: e.depth })
+        }
+    }
+    found
+}
+
+/// The directories and matching files as an indented listing, two spaces per level.
+pub fn outline(q: Query) -> str needs { std.sys.Fs } {
+    let w = open_walk(q)
+    let out = ""
+    loop {
+        let e = w.next() ?? break
+        if e.depth == 0 { continue }
+        let is_dir = e.kind == .Dir
+        if !is_dir && !e.name.to_str_lossy().ends_with(q.suffix) { continue }
+        for _ in 1..e.depth { out.push("  ") }
+        out.push(e.name.to_str_lossy())
+        out.push(if is_dir { "/\n" } else { "\n" })
+    }
+    out
+}
+
+fn open_walk(q: Query) -> walk.Walk {
+    let opts = walk.Options.from_strs([q.root.clone()])
+    opts.max_depth = if q.depth == 0 { .None } else { .Some(q.depth) }
+    opts.no_ignore = true
+    for pattern in q.skip { opts.excludes.push(walk.Glob.parse(pattern)) }
+    walk.Walk.new(move opts)
+}

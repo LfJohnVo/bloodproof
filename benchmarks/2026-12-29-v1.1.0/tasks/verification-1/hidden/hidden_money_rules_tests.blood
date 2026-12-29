@@ -1,0 +1,54 @@
+namespace till
+
+test "hidden: the ranges hold" {
+    assert Percent.check(0) is .Some(_)
+    assert Percent.check(100) is .Some(_)
+    assert Percent.check(101) is .None
+    assert Parts.check(0) is .None
+    assert Parts.check(1) is .Some(_)
+    assert Parts.check(12) is .Some(_)
+    assert Parts.check(13) is .None
+}
+
+test "hidden: percent texts" {
+    let good: Vec<(str, u64)> = [("15%", 15), ("15", 15), (" 100% ", 100), ("0", 0)]
+    for (text, want) in good {
+        if parse_percent(text) is .Some(p) { assert p == want } else { assert false }
+    }
+    for text in ["", "%", "101", "101%", "-1", "1.5%", "abc", "15%%", "99999999999999999999"] {
+        assert parse_percent(text) is .None
+    }
+}
+
+test "hidden: discounts round down" {
+    assert discounted(1000, 15) == 850
+    assert discounted(999, 10) == 899
+    assert discounted(1, 1) == 0
+    assert discounted(1, 0) == 1
+    assert discounted(12345, 100) == 0
+    assert discounted(105, 50) == 52
+}
+
+test "hidden: discounts work for every amount" {
+    assert discounted(std.u64.MAX, 0) == std.u64.MAX
+    assert discounted(std.u64.MAX, 100) == 0
+    assert discounted(std.u64.MAX, 50) == 9_223_372_036_854_775_807
+    assert discounted(18_000_000_000_000_000_099, 1) == 17_820_000_000_000_000_098
+}
+
+test "hidden: a split adds up" {
+    assert split(100, 3) == [34, 33, 33]
+    assert split(12, 12) == [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1]
+    assert split(5, 7) == [1, 1, 1, 1, 1, 0, 0]
+    assert split(0, 2) == [0, 0]
+    assert split(std.u64.MAX, 1) == [std.u64.MAX]
+    assert split(std.u64.MAX, 2) == [9_223_372_036_854_775_808, 9_223_372_036_854_775_807]
+}
+
+test "hidden: change has a precondition" {
+    assert change(300, 500) == 200
+    assert change(500, 500) == 0
+    provide { std.test.TrapChild } {
+        std.test.expect_trap_kind(.RequiresViolation, { => let _ = change(500, 300) })
+    }
+}

@@ -1,0 +1,14 @@
+namespace tenancy
+
+test "a tenant that set nothing uses the shared pool" {
+    let t = Tenant.Active { MAX_CONN: 0, TIMEOUT_MS: 0, ZONE: 0 }
+    assert plan_for(t) == .Shared
+    assert pinned_zone(t) is .None
+    assert label(t) == "pooled"
+}
+
+test "a suspended tenant is refused" {
+    let t = Tenant.Suspended { reason: "unpaid" }
+    assert plan_for(t) == .Refused
+    assert label(t) == "suspended"
+}

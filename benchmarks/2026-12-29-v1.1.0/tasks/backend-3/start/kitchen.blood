@@ -1,0 +1,33 @@
+namespace orders
+
+@derive(Eq, Show)
+pub struct Order { pub dish: str, pub count: u64 }
+
+@derive(Eq, Show)
+pub struct Ticket { pub number: u64, pub dish: str, pub count: u64 }
+
+/// The kitchen has none of this dish left.
+pub struct SoldOut {}
+
+/// Nobody in the kitchen answers. The order was not taken.
+pub struct NoAnswer {}
+
+pub shareable service Kitchen {
+    /// Hands an order to the kitchen. This can take seconds, and each call that succeeds is one more meal.
+    fn place(order: Order) -> Ticket fails { SoldOut, NoAnswer }
+}
+
+/// What became of a request. `again` says that this is a stored result.
+@derive(Eq, Show)
+pub enum Reply {
+    Placed { ticket: Ticket, again: bool },
+    SoldOut { again: bool },
+    NoAnswer,
+    Running,
+    KeyInUse,
+}
+
+/// Takes the requests of the clients, many at the same time.
+pub shareable service Desk {
+    fn request(key: str, order: Order) -> Reply
+}

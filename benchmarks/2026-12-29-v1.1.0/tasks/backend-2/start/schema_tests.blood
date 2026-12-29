@@ -1,0 +1,9 @@
+namespace purse
+
+test "the tables start empty" {
+    provide { std.sys.Clock.Live, sql.sqlite.Memory } {
+        create_tables()?
+        assert sql"SELECT count(*) FROM accounts".scalar<i64>()? == 0
+        assert sql"SELECT count(*) FROM moves".scalar<i64>()? == 0
+    }
+}

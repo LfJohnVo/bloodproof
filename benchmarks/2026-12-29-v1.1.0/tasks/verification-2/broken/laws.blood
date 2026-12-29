@@ -1,0 +1,69 @@
+namespace rle
+
+/// A small generator of pseudo-random numbers, so that a seed fixes every input.
+struct Dice { state: u64 }
+
+fn Dice.roll(mut d: Dice, sides: u64) -> u64 {
+    d.state = std.u64.wrapping_add(std.u64.wrapping_mul(d.state, 6_364_136_223_846_793_005), 1_442_695_040_888_963_407)
+    (d.state >> 33) % sides
+}
+
+/// Up to 40 random bytes.
+fn draw_input(mut d: Dice) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let n = d.roll(41)
+    for _ in 0..n { out.push(d.roll(256).to_u8()) }
+    out
+}
+
+fn expected(input: [u8]) -> Vec<u8> {
+    let out: Vec<u8> = []
+    let at = 0u64
+    loop {
+        if at >= input.len() { break }
+        let n = 1u64
+        loop {
+            if n == 255 || at + n >= input.len() || input[at + n] != input[at] { break }
+            n += 1
+        }
+        out.push(n.to_u8())
+        out.push(input[at])
+        at += n
+    }
+    out
+}
+
+fn decodes_to(got: Option<Vec<u8>>, want: [u8]) -> bool {
+    match got {
+        .Some(bytes) => bytes.view_of() == want
+        .None => false
+    }
+}
+
+pub fn codec_ok(encode: |[u8]| -> Vec<u8>, decode: |[u8]| -> Option<Vec<u8>>, seed: u64) -> bool {
+    let dice = Dice { state: seed }
+    for _ in 0..200 {
+        let input = draw_input(mut dice)
+        let packed = expected(input)
+        if encode(input) != packed || !decodes_to(decode(packed), input) { return false }
+
+        // Any list of pairs is fine for the decoder, but not one byte more, and no count of 0.
+        let loose: Vec<u8> = []
+        let plain: Vec<u8> = []
+        let pairs = 1 + dice.roll(5)
+        for _ in 0..pairs {
+            let count = 1 + dice.roll(if dice.roll(2) == 0 { 255 } else { 3 })
+            let byte = dice.roll(2).to_u8()
+            loose.push(count.to_u8())
+            loose.push(byte)
+            for _ in 0..count { plain.push(byte) }
+        }
+        if !decodes_to(decode(loose), plain) { return false }
+        let odd = loose.clone()
+        odd.push(1 + dice.roll(255).to_u8())
+        if decode(odd) is .Some(_) { return false }
+        loose[dice.roll(pairs) * 2] = 0
+        if decode(loose) is .Some(_) { return false }
+    }
+    true
+}
