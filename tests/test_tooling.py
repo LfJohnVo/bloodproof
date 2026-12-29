@@ -627,6 +627,8 @@ class ShellScriptTests(unittest.TestCase):
         rc, output, _ = self.run_script(root, script, "prev", "next")
         changed = [line for line in output.splitlines() if line[:1] in "+-" and line[:3] not in ("+++", "---")]
         self.assertEqual((rc, changed), (0, ["-const http.ANY_ADDR: u32 = 0", "+const http.ANY_ADDR: u64 = 0"]))
+        self.assertEqual(self.run_script(root, script, "prev", "next", sort="exit 2")[0], 2)
+        (root / "bin" / "sort").unlink()
         (root / "next" / "std.sig").unlink()
         self.assertEqual(self.run_script(root, script, "prev", "next")[0], 1)
 

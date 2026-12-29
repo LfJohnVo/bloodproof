@@ -42,7 +42,9 @@ Post-migration code declares `fails` explicitly, uses `std.num.parse_u64`/`clamp
 priv fn load_timeout_ms(path: str) -> u64 needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.Overflow } {
     let raw = std.sys.Fs.read_text(path)?
     let trimmed = raw.trim()
-    if trimmed.is_empty() { return 250 }
+    if trimmed.is_empty() {
+        return 250
+    }
     std.num.parse_u64(trimmed)?
 }
 ```

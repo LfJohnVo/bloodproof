@@ -7,7 +7,7 @@
 1. `blood toolchain install X.Y.Z`, then `blood toolchain use X.Y.Z` to pin the project.
 2. Read `UPGRADE.md` and `api-diff.txt` in `~/.blood/toolchains/vX.Y.Z/share/migrations/`.
 3. `blood pkg update`. Blood's own packages lock to the compiler's tag, and a stale lock fails every later step.
-4. `blood rewrite --to X.Y.Z --from A.B.C` previews the bundled rules. Repeat with `--apply` on a clean Git tree.
+4. `blood rewrite --to X.Y.Z --from A.B.C` previews the bundled rules. `--apply` refuses a dirty Git tree, and steps 1 and 3 have just changed `package.blood` and `package.lock`. Check that `git status` lists nothing else, then repeat with `--apply --allow-dirty`.
 5. `blood lint --fix --dry-run`, then `blood check`, `blood lint`, and `blood test`.
 
 Pass `--from` when the project has no `toolchain:` pin or the pin was already raised: the rewriter reads the starting version from there.
@@ -34,7 +34,7 @@ Migration { schema_version: 1, rules: [
 
 1. **Isolate a single rename** from the `std.sig` / `pkg.sig` diff (one old symbol -> one new symbol).
 2. **Write the rule in a file outside the package** and preview it with `blood rewrite ../rules/RULES.blood`. Inside the package, `blood check` and `blood lint` reject the file with `syntax_error: unsupported item` until you delete it.
-3. **Read the preview**, then repeat with `--apply` and inspect `git diff`.
+3. **Read the preview**, then repeat with `--apply` under the same clean-tree rule and inspect `git diff`.
 4. **Fix what the preview lists under `notes`:** method calls, declarations whose new name already exists, and every `.Note`.
 5. **Delete obsolete compatibility shims** after confirming zero remaining references with `grep`.
 

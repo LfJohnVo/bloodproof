@@ -10,7 +10,7 @@ metadata:
   version: "0.2.0"
   verified-blood-version: "v0.0.26"
   token-budget: "1800"
-  sig-anchors: "std.Log,std.sys.Clock,std.sys.Clock.Test,std.sys.Env.Test,std.sys.Fs,std.sys.Host,std.sys.IoError,std.sys.MemFs,std.sys.Net,std.sys.Random.Fixed,std.sys.Stdio,std.sys.Stdio.Capture,std.sys.write_text,std.tasks.Tasks,std.tasks.Tasks.Deterministic,std.time.nanos"
+  sig-anchors: "std.Log,std.sys.Clock,std.sys.Clock.Test,std.sys.Env,std.sys.Env.Test,std.sys.Fs,std.sys.Host,std.sys.IoError,std.sys.MemFs,std.sys.Net,std.sys.Random.Fixed,std.sys.Stdio,std.sys.Stdio.Capture,std.sys.write_text,std.tasks.Tasks,std.tasks.Tasks.Deterministic,std.time.nanos"
   examples: "examples/hexagonal-ledger,examples/middleware-layer-stack"
 ---
 
@@ -39,7 +39,9 @@ metadata:
 Pure balance calculation stays effect-free while persistence and audit output run behind `needs` / `layer` ports tested via `MemFs`, `Clock.Test`, and `Stdio.Capture`. See [examples/hexagonal-ledger/ledger_tests.blood](examples/hexagonal-ledger/ledger_tests.blood):
 
 ```blood
-priv fn apply_delta(balance: i64, delta: i64) -> i64 { balance + delta }
+priv fn apply_delta(balance: i64, delta: i64) -> i64 {
+    balance + delta
+}
 
 priv fn save_balance(path: str, balance: i64) needs { std.sys.Fs, std.sys.Clock, AuditSink } fails { std.sys.IoError } {
     let ts = std.sys.Clock.now()

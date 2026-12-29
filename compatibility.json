@@ -10,7 +10,7 @@
       "status": "pass",
       "verified_version": "v0.0.26",
       "examples": 3,
-      "tokens": 1485,
+      "tokens": 1494,
       "token_budget": 1800,
       "sig_anchors": 21
     },
@@ -18,15 +18,15 @@
       "status": "pass",
       "verified_version": "v0.0.26",
       "examples": 2,
-      "tokens": 1468,
+      "tokens": 1472,
       "token_budget": 1800,
-      "sig_anchors": 16
+      "sig_anchors": 17
     },
     "blood-migration": {
       "status": "pass",
       "verified_version": "v0.0.26",
       "examples": 2,
-      "tokens": 1436,
+      "tokens": 1439,
       "token_budget": 1800,
       "sig_anchors": 7
     },

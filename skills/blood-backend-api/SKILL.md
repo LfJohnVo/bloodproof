@@ -36,7 +36,7 @@ metadata:
 
 ## Canonical Pattern
 
-A typed service, tested through its own client over in-memory SQLite. The SQL layer is in [examples/orders-http-sqlite/orders.blood](examples/orders-http-sqlite/orders.blood):
+A typed service from [orders.blood](examples/orders-http-sqlite/orders.blood), which also holds its SQL layer:
 
 ```blood
 @derive(http.Api)
@@ -48,7 +48,11 @@ pub service Orders {
     @http.body(draft)
     fn place(draft: Order.Draft) -> Order fails { OrderError }
 }
+```
 
+Its test, from [orders_tests.blood](examples/orders-http-sqlite/orders_tests.blood):
+
+```blood
 test "a placed order can be read back through the typed client" {
     provide { std.sys.Clock.Test, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
         create_schema()?
