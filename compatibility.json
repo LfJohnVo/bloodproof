@@ -1,7 +1,7 @@
 {
   "repository": "LfJohnVo/type-o",
   "verified_blood_version": "v0.0.26",
-  "verified_at_utc": "2026-12-29T04:25:56Z",
+  "verified_at_utc": "2026-12-29T04:29:10Z",
   "std_sig_sha256": "0e34c5103002baaf399a0614002062416884ce681fcb641191058d0f7ead4ea1",
   "pkg_sig_sha256": "1ae6ba0a19b0d4d4e2033c501701ea6d89cc788938889242bec5371231bb6137",
   "workflow_url": "https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml",

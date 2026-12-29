@@ -4,7 +4,7 @@
   "catalog_url": "https://github.com/LfJohnVo/type-o",
   "install_command": "npx skills add LfJohnVo/type-o",
   "verified_blood_version": "v0.0.26",
-  "generated_at_utc": "2026-12-29T04:25:56Z",
+  "generated_at_utc": "2026-12-29T04:29:10Z",
   "skills": [
     {
       "name": "blood-backend-api",
