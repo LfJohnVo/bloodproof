@@ -46,11 +46,12 @@ jobs:
           INPUT_FORCE: ${{ inputs.force_run }}
         run: |
           CURRENT="$(tr -d '[:space:]' < BLOOD_VERSION)"
+          RELEASE="latest"
           if [ -n "$INPUT_TARGET" ]; then
-            LATEST="$INPUT_TARGET"
-          else
-            LATEST="$(gh api repos/anomalyco/blood/releases/latest --jq '.tag_name')"
+            RELEASE="tags/${INPUT_TARGET}"
           fi
+          # A tag that doesn't exist stops the run here, so nothing gets reported about it.
+          LATEST="$(gh api "repos/anomalyco/blood/releases/${RELEASE}" --jq '.tag_name')"
           echo "current_version=${CURRENT}" >> "$GITHUB_OUTPUT"
           echo "latest_version=${LATEST}" >> "$GITHUB_OUTPUT"
           if [ "$LATEST" != "$CURRENT" ] || [ "$INPUT_FORCE" = "true" ]; then
@@ -77,14 +78,9 @@ jobs:
         with:
           persist-credentials: false
 
-      # `report` publishes these files, so they exist even when a later step stops the job.
-      - name: Prepare the diagnostics
-        run: |
-          echo "No signature comparison: the run stopped before it." > drift-report.md
-          echo "Not run." | tee setup.log anchor-check.log examples-check.log
-
       - name: Install baseline and candidate Blood toolchains
         shell: bash # adds pipefail, so `tee` can't hide a failure
+        timeout-minutes: 10
         env:
           PREV_VER: ${{ needs.check-upstream.outputs.current_version }}
           NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
@@ -160,8 +156,9 @@ jobs:
       issues: write
     env:
       DRIFT_DIR: ${{ github.workspace }}/../drift
-      # People can use the `blood-drift` label too. Only the issue that this workflow opened is its own.
-      OWN_ISSUE: "[.[] | select(.author.is_bot)][0].number // empty"
+      # Other people can use the `blood-drift` label, and a fork can have a branch named like ours.
+      OWN_ISSUE: '[.[] | select(.author.login == "app/github-actions")][0].number // empty'
+      OWN_PR: '[.[] | select(.isCrossRepository | not)][0].number // empty'
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -169,6 +166,8 @@ jobs:
           fetch-depth: 0
 
       - name: Download drift artifacts
+        # `verify` may stop before it leaves any file, and that must be reported too.
+        continue-on-error: ${{ needs.verify.outputs.status != 'pass' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: blood-drift-diagnostics
@@ -207,7 +206,7 @@ jobs:
           if [ -n "$OPEN_DRIFT" ]; then
             CLOSE_LINE="$(printf '\n\nCloses #%s' "$OPEN_DRIFT")"
           fi
-          EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number,isCrossRepository --jq "$OWN_PR")"
           PR_BODY="$(printf 'Verified all skills and `.blood` examples on Blood `%s`.%s\n\n' "$NEXT_VER" "$CLOSE_LINE"; cat "${DRIFT_DIR}/drift-report.md")"
           if [ -n "$EXISTING_PR" ]; then
             gh pr edit "$EXISTING_PR" --repo "$REPO_SLUG" --title "$TITLE" --body "$PR_BODY"
@@ -230,10 +229,24 @@ jobs:
           if [ "$STATUS" = "fail" ]; then
             TITLE="[blood-drift] Breaking drift detected on Blood ${NEXT_VER}"
             LABELS="blood-drift,breaking-change"
+            BREAKING="--add-label"
           else
+            # A run that got a result pushed a branch for this version. Keep what it reported.
+            EARLIER="$(git ls-remote --heads origin "refs/heads/chore/blood-*-${NEXT_VER}")"
+            if [ -n "$EARLIER" ]; then
+              echo "This run could not verify Blood ${NEXT_VER}. The result of an earlier run still stands." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
             TITLE="[blood-drift] Could not verify Blood ${NEXT_VER}"
             LABELS="blood-drift"
+            BREAKING="--remove-label"
           fi
+          mkdir -p "$DRIFT_DIR"
+          for FILE in drift-report.md setup.log anchor-check.log examples-check.log; do
+            if [ ! -f "${DRIFT_DIR}/${FILE}" ]; then
+              echo "No ${FILE}: the verification job left none." > "${DRIFT_DIR}/${FILE}"
+            fi
+          done
           gh label create "blood-drift" --repo "$REPO_SLUG" --color "d73a4a" --description "Automated upstream Blood drift alert" --force
           gh label create "breaking-change" --repo "$REPO_SLUG" --color "b60205" --description "Breaking signature or example failure" --force
           show_log() { # title, file, maximum size in bytes
@@ -266,7 +279,7 @@ jobs:
 
           EXISTING_ISSUE="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number,author --jq "$OWN_ISSUE")"
           if [ -n "$EXISTING_ISSUE" ]; then
-            gh issue edit "$EXISTING_ISSUE" --repo "$REPO_SLUG" --title "$TITLE" --add-label "$LABELS" --body-file issue-body.md
+            gh issue edit "$EXISTING_ISSUE" --repo "$REPO_SLUG" --title "$TITLE" "$BREAKING" breaking-change --body-file issue-body.md
           else
             gh issue create --repo "$REPO_SLUG" --title "$TITLE" --label "$LABELS" --body-file issue-body.md
           fi
@@ -288,7 +301,7 @@ jobs:
           if ! git diff --cached --quiet; then
             git commit -m "chore(drift): capture diagnostic report for Blood ${NEXT_VER}"
             git push origin "$BRANCH"
-            EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+            EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number,isCrossRepository --jq "$OWN_PR")"
             if [ -n "$EXISTING_PR" ]; then
               gh pr edit "$EXISTING_PR" --repo "$REPO_SLUG" --title "$TITLE" --body-file issue-body.md
             else

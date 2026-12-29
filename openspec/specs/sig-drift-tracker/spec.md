@@ -12,6 +12,7 @@ Detect daily releases of `anomalyco/blood`, quantify breaking changes across `st
 
 - Upstream release queries to `anomalyco/blood` MUST compare the latest release tag against root `BLOOD_VERSION`.
 - When `LATEST_TAG == BLOOD_VERSION` and `force_run` is false, the workflow SHALL exit successfully without running full compilation jobs.
+- When `target_version` names a release that does not exist, the workflow MUST fail before it reports anything about it.
 
 #### Scenario: No new upstream release exits early
 
@@ -51,8 +52,9 @@ When any skill fails signature validation or example execution against a candida
 
 - The workflow MUST create or update a **single** open Issue labeled `blood-drift` and `breaking-change` (no duplicate daily spam) containing the summarized `.sig` diff, impacted skills, compiler logs, and a copy-ready prompt for invoking `blood-migration`.
 - The workflow SHOULD also maintain a Draft PR on branch `chore/blood-drift-<tag>` with the diagnostic report attached.
-- When the candidate cannot be installed, compared, or tested to the end, the workflow MUST report it in the same Issue, with the setup log. It MUST say that the result is unknown, and MUST NOT add the `breaking-change` label.
-- The workflow MUST NOT edit or close an Issue that a person opened, even when it has the same labels.
+- When the candidate cannot be installed, compared, or tested to the end, the workflow MUST report it in the same Issue, with the setup log if there is one. It MUST say that the result is unknown, and MUST NOT leave the `breaking-change` label on the Issue.
+- An unfinished run MUST NOT replace what an earlier run reported for the same version.
+- The workflow MUST NOT edit or close an Issue that it did not open, even when it has the same labels, nor a PR from a fork whose branch has the same name.
 
 #### Scenario: Repeated breaking check updates existing issue
 
@@ -63,3 +65,8 @@ When any skill fails signature validation or example execution against a candida
 
 - **WHEN** `v0.0.27` does not ship `pkg.sig`, so the verification job stops before it runs any example
 - **THEN** the workflow MUST create or update the `blood-drift` issue, and `main` MUST remain pinned to the last green version.
+
+#### Scenario: Unfinished run keeps an earlier result
+
+- **WHEN** a run already reported breaking drift for `v0.0.27`, and the next run for `v0.0.27` stops on a network error
+- **THEN** the issue MUST keep its title, its labels, and its report.

@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -19,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = ROOT / "scripts"
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+DRIFT_WATCH = (ROOT / ".github/workflows/blood-drift-watch.yml").read_text(encoding="utf-8")
 POWERSHELL = shutil.which("powershell") or shutil.which("pwsh")
 
 
@@ -690,35 +692,101 @@ class ShellScriptTests(unittest.TestCase):
         self.assertEqual((rc, changed), (0, ["-const http.ANY_ADDR: u32 = 0", "+const http.ANY_ADDR: u64 = 0"]))
         self.assertEqual(self.run_script(root, script, "prev", "next", sort="exit 2")[0], 2)
         (root / "bin" / "sort").unlink()
+        self.assertEqual(self.run_script(root, script, "prev", "next", diff="exit 2")[0], 2)
+        (root / "bin" / "diff").unlink()
+        (root / "prev").rename(root / "previous release")
+        same = self.run_script(root, script, "previous release", "previous release")
+        self.assertEqual(same[:2], (0, "=== Diff: std.sig ===\n=== Diff: pkg.sig ===\n"))
+        self.assertEqual(self.run_script(root, script, "previous release")[0], 2)
         (root / "next" / "std.sig").unlink()
-        self.assertEqual(self.run_script(root, script, "prev", "next")[0], 1)
+        self.assertEqual(self.run_script(root, script, "previous release", "next")[0], 1)
 
-    def drift_failure(self, status: str) -> tuple[list[str], str]:
-        """Run the drift workflow's red path on the files of a `verify` job that stopped at once.
+    def run_drift_step(self, name: str, gh: str, git: str = "", **env: str) -> tuple[int, str, list[str], Path]:
+        """Run the drift workflow step whose name starts with `name`, on stubs of `gh` and `git`.
 
+        Returns its exit code, its output, the commands it sent to the stubs, and its folder.
+        """
+        steps = dict(re.findall(r"- name: (\w+).*\n(?: {8}.*\n)*? {8}run: \|\n((?: {10}.*\n|\n)+)", DRIFT_WATCH))
+        root = self.workspace()
+        (root / "BLOOD_VERSION").write_text("v0.0.26\n", encoding="utf-8")
+        env = {"GITHUB_OUTPUT": "outputs", "GITHUB_STEP_SUMMARY": "summary", **env}
+        exports = "".join(f"export {key}={shlex.quote(value)}\n" for key, value in env.items())
+        (root / "step.sh").write_text(f"set -e\n{exports}{steps[name]}", encoding="utf-8")
+        record = 'echo "$(basename "$0") $*" >> "$CALLS"\n'
+        return *self.run_script(root, str(root / "step.sh"), gh=record + gh, git=record + git), root
+
+    def drift_failure(self, status: str, issue: str = "", branch: str = "") -> tuple[list[str], str]:
+        """Run the drift workflow's red path without any file from `verify`.
+
+        `issue` is the open issue of an earlier run, and `branch` one that an earlier run pushed.
         Returns the commands it sends to `gh` and `git`, and the text of the issue.
         """
-        workflow = (ROOT / ".github/workflows/blood-drift-watch.yml").read_text(encoding="utf-8")
-        steps = dict(re.findall(r"- name: (\w+).*\n(?: {8}.*\n)*? {8}run: \|\n((?: {10}.*\n|\n)+)", workflow))
-        root = self.workspace()
-        step = root / "step.sh"
-        env = f"DRIFT_DIR=. OWN_ISSUE=. REPO_SLUG=o/r RUN_URL=run PREV_VER=v0.0.26 NEXT_VER=v0.0.27 STATUS={status}"
-        step.write_text(f"set -e\nexport {env}\n{steps['Prepare']}{steps['Red']}", encoding="utf-8")
-        record = 'echo "$(basename "$0") $*" >> "$CALLS"\n'
-        git = record + 'case "$1" in ls-remote|diff) exit 1 ;; esac'
-        rc, output, calls = self.run_script(root, str(step), gh=record, git=git)
+        rc, output, calls, root = self.run_drift_step(
+            "Red",
+            gh=f'case "$1 $2" in "issue list") echo "{issue}" ;; esac',
+            git=f"""case "$1 $2" in
+                "ls-remote --heads") case "refs/heads/{branch}" in $4) echo "{branch}" ;; esac ;;
+                "ls-remote --exit-code" | "diff --cached") exit 1 ;;
+            esac""",
+            **{"DRIFT_DIR": "drift", "OWN_ISSUE": ".", "OWN_PR": ".", "REPO_SLUG": "o/r", "RUN_URL": "run"},
+            **{"PREV_VER": "v0.0.26", "NEXT_VER": "v0.0.27", "STATUS": status},
+        )
         self.assertEqual(rc, 0, output)
-        return calls, (root / "issue-body.md").read_text(encoding="utf-8")
+        body = root / "issue-body.md"
+        return calls, body.read_text(encoding="utf-8") if body.is_file() else ""
 
-    def test_release_that_could_not_be_tested_is_reported_without_calling_it_broken(self) -> None:
-        calls, issue = self.drift_failure(status="")
-        title = "--title [blood-drift] Could not verify Blood v0.0.27 --label blood-drift --body-file"
-        self.assertIn(title, calls[-1])
+    def test_unfinished_drift_run_is_reported_without_calling_the_release_broken(self) -> None:
+        title = "--title [blood-drift] Could not verify Blood v0.0.27"
+        calls, issue = self.drift_failure(status="", branch="chore/blood-drift-v0.0.25")
+        self.assertEqual(calls[-1], f"gh issue create --repo o/r {title} --label blood-drift --body-file issue-body.md")
         self.assertIn("<summary>Setup Log</summary>", issue)
         self.assertNotIn("Agent Prompt", issue)
-        calls, issue = self.drift_failure(status="fail")
-        self.assertRegex(calls[-1], "gh pr create .*--draft .*Breaking drift detected on Blood v0.0.27")
+        calls, _ = self.drift_failure(status="", issue="7")
+        edit = f"gh issue edit 7 --repo o/r {title} --remove-label breaking-change --body-file issue-body.md"
+        self.assertEqual(calls[-1], edit)
+
+    def test_unfinished_drift_run_keeps_the_result_of_an_earlier_one(self) -> None:
+        for branch in ("chore/blood-drift-v0.0.27", "chore/blood-compat-v0.0.27"):
+            with self.subTest(branch=branch):
+                calls, issue = self.drift_failure(status="", issue="7", branch=branch)
+                self.assertEqual([call for call in calls if call.startswith("gh ")], [])
+                self.assertEqual(issue, "")
+
+    def test_breaking_drift_updates_its_issue_and_opens_a_draft_pull_request(self) -> None:
+        title = "--title [blood-drift] Breaking drift detected on Blood v0.0.27"
+        calls, issue = self.drift_failure(status="fail", issue="7")
+        self.assertIn(f"gh issue edit 7 --repo o/r {title} --add-label breaking-change --body-file issue-body.md", calls)
+        self.assertRegex(calls[-1], f"gh pr create .*--draft .*{re.escape(title)}")
         self.assertIn("Agent Prompt", issue)
+        calls, _ = self.drift_failure(status="fail")
+        create = f"gh issue create --repo o/r {title} --label blood-drift,breaking-change --body-file issue-body.md"
+        self.assertIn(create, calls)
+
+    def test_drift_watch_stops_at_a_version_that_was_never_released(self) -> None:
+        releases = "repos/anomalyco/blood/releases"
+        gh = f'case "$2" in {releases}/latest) echo v0.0.28 ;; {releases}/tags/v0.0.27) echo v0.0.27 ;; *) exit 1 ;; esac'
+        for target, found in (("", "v0.0.28"), ("v0.0.27", "v0.0.27"), ("v0.0.72", "")):
+            with self.subTest(target=target):
+                rc, output, _, root = self.run_drift_step("Query", gh, INPUT_TARGET=target, INPUT_FORCE="false")
+                self.assertEqual(rc == 0, bool(found), output)
+                outputs = root / "outputs"
+                expected = f"current_version=v0.0.26\nlatest_version={found}\nshould_run=true\n" if found else ""
+                self.assertEqual(outputs.read_text(encoding="utf-8") if outputs.is_file() else "", expected)
+
+    @unittest.skipUnless(shutil.which("jq"), "needs jq")
+    def test_drift_watch_leaves_the_issues_and_pull_requests_of_others_alone(self) -> None:
+        filters = dict(re.findall(r"^ {6}(OWN_\w+): '(.*)'$", DRIFT_WATCH, re.MULTILINE))
+        logins = ("maria", "app/", "app/dependabot", "app/github-actions")  # `gh` writes a deleted account as `app/`
+        found = {
+            "OWN_ISSUE": [{"number": number, "author": {"login": login}} for number, login in enumerate(logins)],
+            "OWN_PR": [{"number": number, "isCrossRepository": fork} for number, fork in enumerate((True, False))],
+        }
+        self.assertEqual(set(filters), set(found))
+        for name, items in found.items():
+            for listed, own in ((items, str(len(items) - 1)), (items[:-1], "")):
+                with self.subTest(name=name, own=own):
+                    jq = subprocess.run(["jq", "-r", filters[name]], input=json.dumps(listed), capture_output=True, text=True)
+                    self.assertEqual((jq.returncode, jq.stdout.strip()), (0, own), jq.stderr)
 
 
 def files_under(folder: Path) -> dict[str, bytes]:
