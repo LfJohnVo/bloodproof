@@ -71,6 +71,14 @@ def make_skill(root: Path, **files: str) -> Path:
     return skill_dir
 
 
+def skill_errors(sigs: dict[str, str] | None = None, **files: str) -> str:
+    """Validate a `make_skill` skill and return its errors, one per line."""
+    with tempfile.TemporaryDirectory() as tmp:
+        errors: list[str] = []
+        vs.validate_skill(make_skill(Path(tmp), **files), True, True, sigs, errors, [])
+        return "\n".join(errors)
+
+
 # One line of each kind found in the std.sig and pkg.sig that Blood v0.0.26 ships.
 SIG_LINES = """\
 # Every public definition in std/ and pkg/ (http, otel, sql, verify), one line each.
@@ -89,7 +97,63 @@ enum verify.Proof<A> { Proved { stats: ProofStats }, Violated { detail: str } }
 """
 
 
+def drift(taught: dict[str, list[str]], *edits: tuple[str, str]) -> dict:
+    """Diff SIG_LINES against a copy with each `(old, new)` edit applied."""
+    changed = SIG_LINES
+    for old, new in edits:
+        assert changed.count(old) == 1, old
+        changed = changed.replace(old, new)
+    with tempfile.TemporaryDirectory() as tmp:
+        for name, text in (("prev", SIG_LINES), ("next", changed)):
+            folder = Path(tmp) / name
+            folder.mkdir()
+            (folder / "std.sig").write_text(text, encoding="utf-8")
+            (folder / "pkg.sig").write_text("", encoding="utf-8")
+        return sd.compute_diff(Path(tmp) / "prev", Path(tmp) / "next", "v0.0.26", "v0.0.27", taught)
+
+
 class ValidateSkillsTests(unittest.TestCase):
+    def test_minimal_skill_has_no_errors(self) -> None:
+        self.assertEqual(skill_errors(), "")
+
+    def test_example_manifest_must_declare_package_caps(self) -> None:
+        for manifest in (
+            'Package { name: "basic" }\n',
+            'Package { name: "basic", test_caps: [.Random] }\n',
+            'Package {\n    // caps: []\n    name: "basic",\n}\n',
+            'Package { name: "basic", deps: [Dep { name: "core", source: .Path { path: "../core" }, caps: [] }] }\n',
+        ):
+            with self.subTest(manifest=manifest):
+                self.assertIn("explicit 'caps'", skill_errors(**{"examples/basic/package.blood": manifest}))
+
+    def test_fetched_dependency_requires_lockfile(self) -> None:
+        manifest = 'Package { name: "basic", caps: [], test_deps: [Dep { name: "verify", source: .Blood }] }\n'
+        files = {"examples/basic/package.blood": manifest}
+        self.assertIn("package.lock", skill_errors(**files))
+        files["examples/basic/package.lock"] = "Lock {}\n"
+        self.assertEqual(skill_errors(**files), "")
+
+    def test_verify_block_does_not_count_as_a_test(self) -> None:
+        files = {"examples/basic/basic_tests.blood": 'verify "never compiled" { assert true }\n'}
+        self.assertIn("no executable 'test", skill_errors(**files))
+
+    def test_unlisted_example_is_rejected(self) -> None:
+        files = {"examples/forgotten/package.blood": 'Package { name: "forgotten", caps: [] }\n'}
+        self.assertIn("not listed in metadata.examples", skill_errors(**files))
+
+    def test_known_wrong_claims_are_rejected_in_skill_and_references(self) -> None:
+        for wrong, _ in vs.KNOWN_WRONG:
+            with self.subTest(wrong=wrong):
+                self.assertIn(wrong, skill_errors(body=f"See `{wrong}`.\n"))
+                self.assertIn(wrong, skill_errors(**{"references/notes.md": f"# Notes\n\nSee `{wrong}`.\n"}))
+
+    def test_blood_snippet_must_be_an_excerpt_of_a_compiled_example(self) -> None:
+        excerpt = "```blood\nlet total = 1 + 1\nassert total == 2\n```\n"
+        self.assertEqual(skill_errors(body=excerpt), "")
+        invented = "```blood\nlet total = 1 + 1\n\nassert total == 3\n```\n"
+        self.assertIn("assert total == 3", skill_errors(body=invented))
+        self.assertIn("assert total == 3", skill_errors(**{"references/notes.md": invented}))
+
     def test_estimate_tokens_scales_with_length(self) -> None:
         short = vs.estimate_tokens("hello world")
         long = vs.estimate_tokens("hello world " * 100)
@@ -120,11 +184,50 @@ class ValidateSkillsTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 vs.parse_frontmatter(sample)
 
-    def test_anchor_exists_detects_missing_symbol(self) -> None:
-        corpus = "pub fn std.sys.Fs.read_text() -> str\npub mod otel.http\n"
-        self.assertTrue(vs.anchor_exists("std.sys.Fs", corpus))
-        self.assertTrue(vs.anchor_exists("otel.http", corpus))
-        self.assertFalse(vs.anchor_exists("std.nonexistent.Magic", corpus))
+    def test_symbol_exists_reads_every_kind_of_signature_line(self) -> None:
+        sigs = vs.index_signatures(SIG_LINES)
+        for symbol in (
+            "std.sys.Fs",  # shareable service
+            "std.sys.Fs.read_text",  # service operation
+            "std.sys.MemFs",  # layer with parameters
+            "std.crypto.Secret",  # linear struct
+            "std.num.clamp",  # generic function
+            "http.ANY_ADDR",  # constant
+            "http.Client.Host",  # bundle
+            "otel",  # namespace, defined only through its members
+            "verify.Proof.Proved",  # enum variant
+        ):
+            with self.subTest(symbol=symbol):
+                self.assertTrue(vs.symbol_exists(symbol, sigs))
+
+    def test_definitions_of_an_unknown_kind_are_still_indexed_by_name(self) -> None:
+        sigs = vs.index_signatures("pure macro std.fmt.stamp(x: u64) -> str\nimpl std.Clone for std.Vec\n")
+        self.assertEqual(list(sigs), ["std.fmt.stamp", "impl std.Clone for std.Vec"])
+
+    def test_symbol_exists_rejects_names_that_are_only_mentioned(self) -> None:
+        sigs = vs.index_signatures(SIG_LINES)
+        for symbol in (
+            "std.sys.F",  # prefix of a longer name
+            "std.sys.SystemFs",  # appears inside another signature
+            "std.sys.Fs.erase",  # unknown operation
+            "sql",  # appears only in a comment
+            "verify.Proof.Refuted",  # unknown variant
+            "std.sys.IoError.path",  # struct field, not a symbol
+        ):
+            with self.subTest(symbol=symbol):
+                self.assertFalse(vs.symbol_exists(symbol, sigs))
+
+    def test_cited_symbol_needs_a_covering_anchor(self) -> None:
+        self.assertIn("`std.Tape`", skill_errors(body="Draw input from `std.Tape`.\n"))
+        self.assertIn("`sql.Db`", skill_errors(**{"references/notes.md": "# Notes\n\nQuery `sql.Db`.\n"}))
+        for covered in ("std.sys.Fs", "std.sys.Fs.read_text", "std.sys", "std.sig", "docs/std.md", "Fs.read_text"):
+            with self.subTest(covered=covered):
+                self.assertEqual(skill_errors(body=f"See `{covered}`.\n"), "")
+
+    def test_cited_symbol_must_exist_in_the_signature_files(self) -> None:
+        sigs = vs.index_signatures(SIG_LINES)
+        self.assertEqual(skill_errors(sigs=sigs, body="Call `std.sys.Fs.read_text`.\n"), "")
+        self.assertIn("`std.sys.Fs.erase`", skill_errors(sigs=sigs, body="Call `std.sys.Fs.erase`.\n"))
 
     def test_validate_skill_rejects_overweight_skill_and_missing_anchor(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -173,7 +276,7 @@ class ValidateSkillsTests(unittest.TestCase):
                 skill_dir,
                 check_tokens=True,
                 check_structure=True,
-                sig_corpus="pub fn std.sys.Fs() -> ()\n",
+                sigs=vs.index_signatures("fn std.sys.Fs() -> ()\n"),
                 errors=errors,
                 warnings=warnings,
             )
@@ -184,47 +287,79 @@ class ValidateSkillsTests(unittest.TestCase):
 
 
 class SigDiffTests(unittest.TestCase):
-    def test_compute_diff_classifies_added_removed_modified(self) -> None:
+    def test_every_kind_of_line_counts_as_modified_not_removed_and_added(self) -> None:
+        for old, new in (
+            ("std.sys.Fs default std.sys.SystemFs", "std.sys.Fs default std.sys.HostFs"),
+            ("layer std.sys.MemFs(): std.sys.Fs,", "layer std.sys.MemFs(quota: u64): std.sys.Fs,"),
+            ("const http.ANY_ADDR: u32 = 0", "const http.ANY_ADDR: u64 = 0"),
+            ("linear struct std.crypto.Secret<T> { .. }", "linear struct std.crypto.Secret<T, N> { .. }"),
+            ("bundle http.Client.Host = { std.sys.Host,", "bundle http.Client.Host = {"),
+            ("extern service otel.ExitHook", "shareable extern service otel.ExitHook"),
+        ):
+            with self.subTest(new=new):
+                counts = drift({}, (old, new))["counts"]
+                self.assertEqual((counts["added"], counts["removed"], counts["modified"]), (0, 0, 1))
+
+    def test_only_changes_to_taught_symbols_impact_a_skill(self) -> None:
+        edit = ("drain_ms: u64 = 5000", "drain_ms: u64 = 9000")
+        # `http` is a namespace: a change in a member the skill never cites is not its problem.
+        self.assertEqual(drift({"web": ["http", "http.ANY_ADDR"]}, edit)["impacted_skills"], {})
+        (hit,) = drift({"web": ["http", "http.ServeOptions"]}, edit)["impacted_skills"]["web"]
+        self.assertEqual((hit["symbol"], hit["change"]), ("http.ServeOptions", "modified"))
+        self.assertIn("5000", hit["before"])
+        self.assertIn("9000", hit["after"])
+
+    def test_change_to_a_member_or_to_the_owner_impacts_a_taught_symbol(self) -> None:
+        member = drift({"files": ["std.sys.Fs"]}, ("read_text(path: str)", "read_text(path: str, max: u64)"))
+        self.assertEqual(member["impacted_skills"]["files"][0]["symbol"], "std.sys.Fs.read_text")
+        owner = drift({"proofs": ["verify.Proof.Proved"]}, ("Proved { stats: ProofStats }", "Proved"))
+        self.assertEqual(owner["impacted_skills"]["proofs"][0]["symbol"], "verify.Proof")
+
+    def test_removed_symbol_and_removed_namespace_are_reported(self) -> None:
+        clamp = "fn std.num.clamp<T: std.Ord>(move x: T, move lo: T, move hi: T) -> T\n"
+        (hit,) = drift({"math": ["std.num.clamp"]}, (clamp, ""))["impacted_skills"]["math"]
+        self.assertEqual((hit["symbol"], hit["change"], hit["after"]), ("std.num.clamp", "removed", ""))
+        self.assertEqual(hit["before"], clamp.strip())
+        (gone,) = drift({"traces": ["otel"]}, ("extern service otel.ExitHook\n", ""))["impacted_skills"]["traces"]
+        self.assertEqual((gone["symbol"], gone["change"]), ("otel", "removed"))
+
+    def test_symbol_absent_from_both_releases_is_reported_as_missing(self) -> None:
+        (hit,) = drift({"files": ["std.sys.Nope"]})["impacted_skills"]["files"]
+        self.assertEqual((hit["symbol"], hit["change"]), ("std.sys.Nope", "missing"))
+
+    def test_markdown_keeps_signatures_readable_and_short(self) -> None:
+        long_tail = "x" * 4000
+        report = drift(
+            {"math": ["std.num.clamp"]},
+            ("move hi: T) -> T", f"move hi: T, key: |T| -> K) -> T requires {long_tail}"),
+        )
+        md = sd.render_markdown(report)
+        # A table cell would break at the closure's `|`.
+        self.assertIn("- fn std.num.clamp<T: std.Ord>(move x: T, move lo: T, move hi: T) -> T\n", md)
+        self.assertIn("+ fn std.num.clamp<T: std.Ord>(move x: T, move lo: T, move hi: T, key: |T| -> K)", md)
+        self.assertNotIn(long_tail, md)
+        self.assertIn(long_tail, report["impacted_skills"]["math"][0]["after"])
+
+    def test_markdown_fits_in_an_issue_however_much_changed(self) -> None:
+        hit = {"symbol": "std.x", "change": "modified", "before": "x" * 900, "after": "y" * 900}
+        for skills in (1, 4, 50):
+            with self.subTest(skills=skills):
+                impacted = {f"skill-{number}": [hit] * 400 for number in range(skills)}
+                md = sd.render_markdown({**drift({}), "impacted_skills": impacted})
+                self.assertLess(len(md), 65_536 - 20_000 - 4_000)  # leaves room for the logs and the text around them
+                self.assertEqual(md.count("more lines in the JSON report"), skills)
+
+    def test_repository_skills_watch_the_symbols_their_text_cites(self) -> None:
+        taught = sd.collect_taught_symbols()
+        self.assertIn("std.num.parse_u64", taught["blood-migration"])
+        self.assertIn("http.serve", taught["blood-backend-api"])
+        self.assertIn("verify.Proof.Proved", taught["blood-verification"])
+
+    def test_compute_diff_refuses_a_missing_signature_file(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            prev_dir = Path(tmp) / "prev"
-            next_dir = Path(tmp) / "next"
-            prev_dir.mkdir()
-            next_dir.mkdir()
-
-            (prev_dir / "std.sig").write_text(
-                "pub fn std.sys.Fs.read_text(path: str) -> str\n"
-                "pub fn std.num.parse_u64(s: str) -> u64\n",
-                encoding="utf-8",
-            )
-            (prev_dir / "pkg.sig").write_text("pub mod otel\n", encoding="utf-8")
-
-            (next_dir / "std.sig").write_text(
-                "pub fn std.sys.Fs.read_text(path: str) -> str\n"
-                "pub fn std.num.parse_u64(s: str, radix: u8) -> u64\n"
-                "pub fn std.crypto.hash(bytes: [u8]) -> [u8]\n",
-                encoding="utf-8",
-            )
-            (next_dir / "pkg.sig").write_text("", encoding="utf-8")
-
-            report = sd.compute_diff(prev_dir, next_dir, "v0.0.26", "v0.0.27")
-            self.assertEqual(report["counts"]["added"], 1)
-            self.assertEqual(report["counts"]["removed"], 1)
-            self.assertEqual(report["counts"]["modified"], 1)
-            self.assertIn("blood-backend-api", report["impacted_skills"])
-            self.assertIn("blood-migration", report["impacted_skills"])
-            md = sd.render_markdown(report)
-            self.assertIn("Signature Drift Summary", md)
-            self.assertIn("otel", md)
-
-    def test_compute_diff_refuses_empty_baseline(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            prev_dir = Path(tmp) / "prev"
-            next_dir = Path(tmp) / "next"
-            prev_dir.mkdir()
-            next_dir.mkdir()
-            (next_dir / "std.sig").write_text("pub fn std.sys.Fs() -> ()\n", encoding="utf-8")
-            with self.assertRaises(RuntimeError):
-                sd.compute_diff(prev_dir, next_dir, "v0.0.26", "v0.0.27")
+            (Path(tmp) / "std.sig").write_text("fn std.sys.Fs() -> ()\n", encoding="utf-8")
+            with self.assertRaises(FileNotFoundError):
+                sd.compute_diff(Path(tmp), Path(tmp), "v0.0.26", "v0.0.27")
 
 
 class CompatMatrixTests(unittest.TestCase):
@@ -459,6 +594,20 @@ class ShellScriptTests(unittest.TestCase):
         self.assertEqual(rc, 1, output)
         self.assertIn("does not ship share/skill/pkg.sig", output)
 
+    def test_compare_sigs_reports_changed_lines_but_not_moved_ones(self) -> None:
+        root = self.workspace()
+        moved = "\n".join(reversed(SIG_LINES.splitlines())) + "\n"
+        for folder, text in (("prev", SIG_LINES), ("next", moved.replace("ANY_ADDR: u32", "ANY_ADDR: u64"))):
+            (root / folder).mkdir()
+            for name in vs.SIG_FILES:
+                (root / folder / name).write_text(text if name == "pkg.sig" else SIG_LINES, encoding="utf-8")
+        script = "skills/blood-migration/scripts/compare-sigs.sh"
+        rc, output, _ = self.run_script(root, script, "prev", "next")
+        changed = [line for line in output.splitlines() if line[:1] in "+-" and line[:3] not in ("+++", "---")]
+        self.assertEqual((rc, changed), (0, ["-const http.ANY_ADDR: u32 = 0", "+const http.ANY_ADDR: u64 = 0"]))
+        (root / "next" / "std.sig").unlink()
+        self.assertEqual(self.run_script(root, script, "prev", "next")[0], 1)
+
 
 class DriftIntegrationTests(unittest.TestCase):
     def test_sig_diff_feeds_compat_matrix_red_badge(self) -> None:
@@ -467,9 +616,9 @@ class DriftIntegrationTests(unittest.TestCase):
             next_dir = Path(tmp) / "next"
             prev_dir.mkdir()
             next_dir.mkdir()
-            (prev_dir / "std.sig").write_text("pub fn std.sys.Fs() -> ()\n", encoding="utf-8")
-            (prev_dir / "pkg.sig").write_text("pub mod verify\n", encoding="utf-8")
-            (next_dir / "std.sig").write_text("pub fn std.sys.Fs() -> ()\n", encoding="utf-8")
+            (prev_dir / "std.sig").write_text("fn std.sys.Fs() -> ()\n", encoding="utf-8")
+            (prev_dir / "pkg.sig").write_text("trait verify.Model<S, A>\n", encoding="utf-8")
+            (next_dir / "std.sig").write_text("fn std.sys.Fs() -> ()\n", encoding="utf-8")
             (next_dir / "pkg.sig").write_text("", encoding="utf-8")
 
             report = sd.compute_diff(prev_dir, next_dir, "v0.0.26", "v0.0.27")

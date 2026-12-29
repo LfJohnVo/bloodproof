@@ -34,6 +34,22 @@ REQUIRED_SECTIONS = (
     "Progressive Disclosure Index",
 )
 
+# Claims the pinned toolchain refutes. A skill that repeats one sends agents to a path that
+# does not exist or to syntax that does not compile.
+KNOWN_WRONG = (
+    ("~/.blood/share/skill", "official installs keep signatures in ~/.blood/default/share/skill"),
+    ('verify "', 'Blood has no `verify "..."` item; executable checks are `test "..."` blocks'),
+    ("#[test]", 'Blood has no `#[test]` attribute; executable checks are `test "..."` blocks'),
+)
+BLOOD_FENCE_RE = re.compile(r"^```blood\n(.*?)^```", re.DOTALL | re.MULTILINE)
+
+SIG_FILES = ("std.sig", "pkg.sig")
+# A .sig file holds one definition per line: `shareable service std.sys.Fs default ...`. The first
+# dotted name is the symbol, whatever words come before it: a release may add a kind or modifier.
+SIG_LINE_RE = re.compile(r"^(?!impl\b)(?:[a-z]+\s+)+([A-Za-z_]\w*(?:\.\w+)+)")
+# A public name in prose or code. The lookbehind leaves out paths such as `docs/std.md`.
+SYMBOL_RE = re.compile(r"(?<![\w./@-])(?:std|http|sql|pg|otel|verify)(?:\.[A-Za-z_]\w*)+")
+
 FRONTMATTER_MAX_TOKENS = 80
 FRONTMATTER_MAX_DESC_CHARS = 320
 SKILL_WARN_TOKENS = 1500
@@ -106,29 +122,51 @@ def parse_frontmatter(text: str) -> tuple[dict[str, Any], str]:
     return data, body
 
 
-def load_sig_corpus(sig_dir: Path) -> str:
-    parts: list[str] = []
-    for fname in ("std.sig", "pkg.sig"):
-        fpath = sig_dir / fname
-        if fpath.is_file():
-            parts.append(fpath.read_text(encoding="utf-8", errors="replace"))
-    if not parts:
-        raise FileNotFoundError(f"No std.sig or pkg.sig found in {sig_dir}")
-    return "\n".join(parts)
+def index_signatures(text: str) -> dict[str, str]:
+    """Map each public symbol to its .sig line. An `impl` line names no symbol, so it is its own key."""
+    sigs: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line or line.startswith("#"):
+            continue
+        match = SIG_LINE_RE.match(line)
+        key = match.group(1) if match else line
+        sigs[key] = f"{sigs[key]}\n{line}" if key in sigs else line
+    return sigs
 
 
-def anchor_exists(anchor: str, corpus: str) -> bool:
-    """Check whether an anchor symbol (exact or qualified suffix) appears in .sig corpus."""
-    escaped = re.escape(anchor)
-    if re.search(rf"(?<![A-Za-z0-9_.]){escaped}(?![A-Za-z0-9_])", corpus):
+def load_signatures(sig_dir: Path) -> dict[str, str]:
+    """Index std.sig and pkg.sig; raises FileNotFoundError when either is missing."""
+    return index_signatures("\n".join((sig_dir / name).read_text(encoding="utf-8") for name in SIG_FILES))
+
+
+def symbol_exists(symbol: str, sigs: dict[str, str]) -> bool:
+    """Whether `symbol` is a definition, a namespace that holds one, or a variant of a public enum."""
+    if symbol in sigs or any(name.startswith(f"{symbol}.") for name in sigs):
         return True
-    parts = anchor.split(".")
-    if len(parts) > 1:
-        leaf = re.escape(parts[-1])
-        parent = re.escape(parts[-2])
-        if re.search(rf"(?<![A-Za-z0-9_]){parent}\.{leaf}(?![A-Za-z0-9_])", corpus):
-            return True
-    return False
+    owner, _, variant = symbol.rpartition(".")
+    line = sigs.get(owner, "")
+    return f"enum {owner}" in line and re.search(rf"[{{,]\s*{variant}\s*[,({{}}]", line) is not None
+
+
+def cited_symbols(text: str) -> list[str]:
+    return sorted({name for name in SYMBOL_RE.findall(text) if not name.endswith(".sig")})
+
+
+def split_list(value: Any) -> list[str]:
+    return [item.strip() for item in str(value or "").split(",") if item.strip()]
+
+
+def skill_docs(skill_dir: Path) -> list[Path]:
+    return [skill_dir / "SKILL.md", *sorted((skill_dir / "references").glob("*.md"))]
+
+
+def taught_symbols(skill_dir: Path) -> list[str]:
+    """The skill's sig-anchors plus every std/pkg name its text cites."""
+    fm, _ = parse_frontmatter((skill_dir / "SKILL.md").read_text(encoding="utf-8"))
+    symbols = set(split_list(fm.get("metadata", {}).get("sig-anchors")))
+    for md_path in skill_docs(skill_dir):
+        symbols.update(cited_symbols(md_path.read_text(encoding="utf-8")))
+    return sorted(symbols)
 
 
 def display_path(path: Path) -> str:
@@ -156,11 +194,64 @@ def validate_relative_links(md_path: Path, skill_dir: Path, errors: list[str]) -
             errors.append(f"{display_path(md_path)}: broken relative link '{target}'.")
 
 
+def check_known_wrong(md_path: Path, text: str, errors: list[str]) -> None:
+    for wrong, reason in KNOWN_WRONG:
+        if wrong in text:
+            errors.append(f"{display_path(md_path)}: `{wrong}` is wrong: {reason}.")
+
+
+def check_blood_snippets(md_path: Path, text: str, example_dirs: list[Path], errors: list[str]) -> None:
+    """Require every ```blood block to be copied from example code that CI compiles.
+
+    Blank lines split a block into pieces, so a snippet may skip code between them.
+    """
+    sources = [
+        " ".join(source.read_text(encoding="utf-8").split())
+        for ex_dir in example_dirs
+        for source in sorted(ex_dir.rglob("*.blood"))
+    ]
+    for block in BLOOD_FENCE_RE.findall(text):
+        for piece in re.split(r"\n\s*\n", block):
+            code = " ".join(piece.split())
+            if not any(code in source for source in sources):
+                errors.append(f"{display_path(md_path)}: Blood snippet is not in any example CI compiles: {code[:120]}")
+
+
+def check_anchor_coverage(md_path: Path, text: str, anchors: list[str], errors: list[str]) -> None:
+    """Every cited std/pkg name must be an anchor, sit under one, or be a namespace that holds one."""
+    for symbol in cited_symbols(text):
+        if not any(f"{symbol}.".startswith(f"{a}.") or f"{a}.".startswith(f"{symbol}.") for a in anchors):
+            errors.append(f"{display_path(md_path)}: `{symbol}` is not covered by metadata.sig-anchors.")
+
+
+def check_example_manifest(ex_dir: Path, errors: list[str]) -> None:
+    pkg_file = ex_dir / "package.blood"
+    if not pkg_file.is_file():
+        errors.append(f"{display_path(ex_dir)}: missing package.blood.")
+        return
+    pkg_text = re.sub(r"^\s*//.*$", "", pkg_file.read_text(encoding="utf-8"), flags=re.MULTILINE)
+    if "Package {" not in pkg_text:
+        errors.append(f"{display_path(pkg_file)}: missing 'Package {{' manifest block.")
+        return
+
+    # Drop nested Dep/Grant blocks, so only the package's own `caps` counts.
+    own_fields = pkg_text.partition("Package {")[2]
+    while (reduced := re.sub(r"\{[^{}]*\}", "", own_fields)) != own_fields:
+        own_fields = reduced
+    if not re.search(r"(?<![A-Za-z_])caps:\s*\[", own_fields):
+        errors.append(
+            f"{display_path(pkg_file)}: declare explicit 'caps' (use `caps: []` for none); "
+            "a local package without them gets every host capability."
+        )
+    if re.search(r"\bsource:\s*\.(Blood|Git)\b", pkg_text) and not (ex_dir / "package.lock").is_file():
+        errors.append(f"{display_path(ex_dir)}: fetched dependencies need a committed package.lock (`blood pkg lock`).")
+
+
 def validate_skill(
     skill_dir: Path,
     check_tokens: bool,
     check_structure: bool,
-    sig_corpus: str | None,
+    sigs: dict[str, str] | None,
     errors: list[str],
     warnings: list[str],
 ) -> dict[str, Any]:
@@ -241,6 +332,7 @@ def validate_skill(
                 f"{display_path(skill_md)}: {line_count} lines exceeds hard limit {SKILL_HARD_LINES}."
             )
 
+    anchors = split_list(meta.get("sig-anchors"))
     if check_structure:
         for heading in REQUIRED_SECTIONS:
             if heading not in body:
@@ -248,54 +340,49 @@ def validate_skill(
         if "blood map --sig" not in body and "std.sig" not in body:
             errors.append(f"{display_path(skill_md)}: must instruct agents to verify signatures via blood map --sig or std.sig.")
 
+        examples = split_list(meta.get("examples"))
+        example_dirs = [skill_dir / ex for ex in examples]
         validate_relative_links(skill_md, skill_dir, errors)
+        check_known_wrong(skill_md, raw_text, errors)
+        check_blood_snippets(skill_md, body, example_dirs, errors)
+        check_anchor_coverage(skill_md, raw_text, anchors, errors)
 
-        refs_dir = skill_dir / "references"
-        if refs_dir.is_dir():
-            for ref_md in sorted(refs_dir.glob("*.md")):
-                ref_text = ref_md.read_text(encoding="utf-8")
-                ref_tokens = estimate_tokens(ref_text)
-                if check_tokens and ref_tokens > REF_HARD_TOKENS:
-                    errors.append(
-                        f"{display_path(ref_md)}: {ref_tokens} tokens exceeds limit {REF_HARD_TOKENS}."
-                    )
-                validate_relative_links(ref_md, skill_dir, errors)
+        for ref_md in skill_docs(skill_dir)[1:]:
+            ref_text = ref_md.read_text(encoding="utf-8")
+            ref_tokens = estimate_tokens(ref_text)
+            if check_tokens and ref_tokens > REF_HARD_TOKENS:
+                errors.append(f"{display_path(ref_md)}: {ref_tokens} tokens exceeds limit {REF_HARD_TOKENS}.")
+            validate_relative_links(ref_md, skill_dir, errors)
+            check_known_wrong(ref_md, ref_text, errors)
+            check_blood_snippets(ref_md, ref_text, example_dirs, errors)
+            check_anchor_coverage(ref_md, ref_text, anchors, errors)
 
-        examples = [item.strip() for item in str(meta.get("examples", "")).split(",") if item.strip()]
         if not examples:
             errors.append(f"{display_path(skill_md)}: metadata.examples must list at least one example path.")
-        for ex in examples:
-            ex_dir = (skill_dir / ex).resolve()
+        for pkg_file in sorted(skill_dir.glob("examples/*/package.blood")):
+            rel = pkg_file.parent.relative_to(skill_dir).as_posix()
+            if rel not in examples:
+                errors.append(f"{display_path(skill_md)}: '{rel}' is not listed in metadata.examples, so CI never runs it.")
+        for ex, ex_dir in zip(examples, example_dirs):
             if not ex_dir.is_dir():
                 errors.append(f"{display_path(skill_md)}: example directory '{ex}' does not exist.")
                 continue
-            pkg_file = ex_dir / "package.blood"
-            if not pkg_file.is_file():
-                errors.append(f"{display_path(ex_dir)}: missing package.blood.")
-            else:
-                pkg_text = pkg_file.read_text(encoding="utf-8")
-                if "Package {" not in pkg_text:
-                    errors.append(f"{display_path(pkg_file)}: missing 'Package {{' manifest block.")
-            blood_files = sorted(ex_dir.rglob("*.blood"))
-            has_test = False
-            for bf in blood_files:
-                bt = bf.read_text(encoding="utf-8")
-                if re.search(r'^\s*(test|verify)\s+"', bt, flags=re.MULTILINE):
-                    has_test = True
-                    break
-            if not has_test:
-                errors.append(f"{display_path(ex_dir)}: no executable 'test \"...\"' or 'verify \"...\"' blocks found.")
+            check_example_manifest(ex_dir, errors)
+            sources = (bf.read_text(encoding="utf-8") for bf in ex_dir.rglob("*.blood"))
+            if not any(re.search(r'^\s*test\s+"', text, flags=re.MULTILINE) for text in sources):
+                errors.append(f"{display_path(ex_dir)}: no executable 'test \"...\"' blocks found.")
 
-    if sig_corpus is not None:
-        anchors = [item.strip() for item in str(meta.get("sig-anchors", "")).split(",") if item.strip()]
+    if sigs is not None:
         for anchor in anchors:
-            if not anchor_exists(anchor, sig_corpus):
-                errors.append(
-                    f"{display_path(skill_md)}: sig-anchor '{anchor}' not found in std.sig or pkg.sig."
-                )
+            if not symbol_exists(anchor, sigs):
+                errors.append(f"{display_path(skill_md)}: sig-anchor '{anchor}' not found in std.sig or pkg.sig.")
+        for md_path in skill_docs(skill_dir):
+            for symbol in cited_symbols(md_path.read_text(encoding="utf-8")):
+                if symbol not in anchors and not symbol_exists(symbol, sigs):
+                    errors.append(f"{display_path(md_path)}: `{symbol}` not found in std.sig or pkg.sig.")
 
     info["fm_tokens"] = fm_tokens
-    info["anchors"] = [a.strip() for a in str(meta.get("sig-anchors", "")).split(",") if a.strip()]
+    info["anchors"] = anchors
     return info
 
 
@@ -309,9 +396,7 @@ def main() -> int:
     check_tokens = args.check_tokens or (not args.check_structure and args.sig_dir is None)
     check_structure = args.check_structure or (not args.check_tokens and args.sig_dir is None)
 
-    sig_corpus: str | None = None
-    if args.sig_dir is not None:
-        sig_corpus = load_sig_corpus(args.sig_dir)
+    sigs = load_signatures(args.sig_dir) if args.sig_dir is not None else None
 
     if not SKILLS_DIR.is_dir():
         print("Missing skills/ directory.")
@@ -327,7 +412,11 @@ def main() -> int:
     infos: list[dict[str, Any]] = []
 
     for sd in skill_dirs:
-        infos.append(validate_skill(sd, check_tokens, check_structure, sig_corpus, errors, warnings))
+        infos.append(validate_skill(sd, check_tokens, check_structure, sigs, errors, warnings))
+    if check_structure:
+        readme = ROOT / "README.md"
+        compiled = [pkg.parent for pkg in sorted(SKILLS_DIR.glob("*/examples/*/package.blood"))]
+        check_blood_snippets(readme, readme.read_text(encoding="utf-8"), compiled, errors)
 
     print("Skill validation summary:")
     for item in infos:

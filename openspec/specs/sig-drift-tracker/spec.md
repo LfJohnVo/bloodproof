@@ -20,21 +20,24 @@ Detect daily releases of `anomalyco/blood`, quantify breaking changes across `st
 
 ### Requirement: Signature Diff and Skill Impact Mapping
 
-When a new Blood version is evaluated, `scripts/sig-diff.py` MUST compare `share/skill/std.sig` and `share/skill/pkg.sig` between the baseline and candidate versions (falling back to `blood map --sig` when packaged `.sig` paths move).
+When a new Blood version is evaluated, `scripts/sig-diff.py` MUST compare `share/skill/std.sig` and `share/skill/pkg.sig` between the baseline and candidate versions. It MUST fail when either file is missing.
 
-- Output MUST classify added, removed, and modified signatures.
-- Impact analysis MUST map removed or modified signatures directly against every skill's `metadata.sig-anchors`.
+- Output MUST classify added, removed, and modified signatures for every kind of definition in those files, including `const`, `layer`, `bundle`, and `shareable` or `linear` items.
+- Impact analysis MUST map removed or modified signatures against every symbol a skill teaches: its `metadata.sig-anchors` plus the symbols cited in `SKILL.md` and `references/*.md`.
+- A change to a symbol that no skill teaches MUST count in the totals only. It MUST NOT list a skill as impacted, even when both share a namespace such as `http`.
 
 #### Scenario: Breaking signature change maps to impacted skills
 
-- **WHEN** `std.sig` or `pkg.sig` removes or alters a symbol listed in a skill's `metadata.sig-anchors`
-- **THEN** `scripts/sig-diff.py` MUST list the exact affected skill name, anchor symbol, and before/after signature lines in both JSON and Markdown outputs.
+- **WHEN** `std.sig` or `pkg.sig` removes or alters a symbol that a skill anchors or cites
+- **THEN** `scripts/sig-diff.py` MUST list the exact affected skill name, symbol, and before/after signature lines in both JSON and Markdown outputs.
 
 ### Requirement: Live Compatibility Matrix Update on Green Runs
 
 When all skills pass signature anchor validation, `blood check`, and `blood test` against the candidate release, the repository SHALL generate an automated update PR (`chore/blood-compat-<tag>`).
 
 - `BLOOD_VERSION`, `compatibility.json`, `badges/blood-compat.json`, `skills-manifest.json`, and the bounded table (`<!-- BLOOD_COMPAT_MATRIX:START -->` .. `<!-- BLOOD_COMPAT_MATRIX:END -->`) in `README.md` MUST be regenerated atomically by `scripts/update-compat-matrix.py`.
+- The candidate run MUST re-resolve each example's `package.lock` for the candidate version, and the PR MUST include the result. Blood refuses a lock written for another version.
+- The PR title MUST use the `fix(compat):` type, so the verified version reaches `CHANGELOG.md`.
 - Any previously open `blood-drift` issue for superseded breakages SHALL be referenced for closure once resolved.
 
 #### Scenario: Green verification updates README matrix and badge

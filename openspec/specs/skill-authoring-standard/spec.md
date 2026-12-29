@@ -50,10 +50,34 @@ Every skill MUST protect agent context windows using progressive disclosure acro
 
 Every standard-library or first-party package symbol taught by a skill MUST be declared in `metadata.sig-anchors` and grounded against `share/skill/std.sig` and `share/skill/pkg.sig` from `anomalyco/blood`.
 
-- `SKILL.md` MUST instruct agents to verify local signatures using `blood map --sig` or `~/.blood/share/skill/{std,pkg}.sig` before writing new code.
+- A symbol cited in `SKILL.md` or `references/*.md`, such as `http.serve`, is taught. An anchor covers itself and its members: `std.sys.Fs` covers `std.sys.Fs.read_text`.
+- `SKILL.md` MUST instruct agents to verify local signatures using `blood map --sig` or `~/.blood/default/share/skill/{std,pkg}.sig` before writing new code.
 - `SKILL.md` MUST NOT duplicate general Blood syntax covered by `anomalyco/blood`'s official `skills/blood/SKILL.md`.
 
 #### Scenario: Unknown signature anchor is rejected
 
-- **WHEN** `scripts/validate-skills.py --sig-dir <path>` runs against `std.sig` and `pkg.sig` and finds a symbol in `metadata.sig-anchors` absent from both files
+- **WHEN** `scripts/validate-skills.py --sig-dir <path>` runs against `std.sig` and `pkg.sig` and finds an anchor or a cited symbol absent from both files
 - **THEN** validation MUST fail and report the missing symbol and affected skill.
+
+#### Scenario: Cited symbol without an anchor is rejected
+
+- **WHEN** a skill cites a symbol that none of its `metadata.sig-anchors` covers
+- **THEN** `scripts/validate-skills.py --check-structure` MUST fail and name the symbol and the file.
+
+### Requirement: Compiled Snippets Only
+
+Blood code shown to an agent MUST be code that CI compiles.
+
+- Every ` ```blood ` block in a `SKILL.md` or `references/*.md` MUST be an excerpt of a `.blood` file in one of that skill's `metadata.examples`. Blocks in `README.md` MUST be an excerpt of any published example.
+- A block MAY skip code between two of its paragraphs. Syntax that no example can hold, such as a `Migration` file, MUST use a ` ```text ` block.
+- Skills MUST NOT repeat a claim listed in `KNOWN_WRONG` in `scripts/validate-skills.py`, such as the `verify "..."` item, which Blood does not have.
+
+#### Scenario: Snippet that no example contains is rejected
+
+- **WHEN** a `SKILL.md`, a reference, or `README.md` shows a ` ```blood ` block that differs from every example `.blood` file it may quote
+- **THEN** `scripts/validate-skills.py --check-structure` MUST fail and print the snippet.
+
+#### Scenario: Refuted claim is rejected
+
+- **WHEN** a skill tells agents to read signatures from `~/.blood/share/skill`, a path official installs do not create
+- **THEN** `scripts/validate-skills.py --check-structure` MUST fail and state the correct path.
