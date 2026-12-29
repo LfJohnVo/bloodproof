@@ -1,0 +1,41 @@
+name: Skill or Tooling Bug
+description: Report wrong guidance in a skill, a failing installer, or a broken script.
+title: "[bug] "
+labels:
+  - bug
+body:
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where is the problem?
+      options:
+        - blood-backend-api
+        - blood-effects-architecture
+        - blood-migration
+        - blood-verification
+        - Installer
+        - Documentation or other
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What happened, and what did you expect?
+      description: If an instruction is wrong, quote it and say what the compiler or the official docs say instead.
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps or Blood code that show it
+      render: text
+    validations:
+      required: true
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Output of `blood --version`, the type-o release or commit, your agent, and your operating system.
+      placeholder: blood 0.0.26, type-o v1.0.1, Cursor, macOS
+    validations:
+      required: true

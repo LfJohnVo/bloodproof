@@ -16,5 +16,7 @@ If you discover a security vulnerability in any installer script (`scripts/insta
 
 - Every GitHub Action in `.github/workflows/*.yml` is pinned to an immutable 40-character commit SHA.
 - All workflows declare top-level `permissions: {}` and grant only job-scoped permissions.
+- `scripts/install-blood-ci.sh` refuses a Blood release that has no checksum file or doesn't match it.
+- The job that downloads and runs a new Blood release has a read-only token. A separate job opens the pull request or issue.
 - Release archives include `SHA256SUMS.txt` and GitHub build provenance attestations (`actions/attest-build-provenance`).
 - `scripts/validate-openspec.py` automatically rejects unpinned actions and over-privileged workflows in CI.
