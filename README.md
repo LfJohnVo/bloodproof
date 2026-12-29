@@ -8,7 +8,7 @@
 
 `type-o` gives coding agents four [Agent Skills](https://agentskills.io/) for [Blood](https://blood-lang.org) ([`anomalyco/blood`](https://github.com/anomalyco/blood)). They cover HTTP and database services, side-effect isolation, verification, and upgrades between `v0.0.x` releases.
 
-Blood is pre-alpha and ships a new release almost every day, so advice about it goes stale fast. Here, every `std` or package symbol a skill names is checked against the compiler's own signature files, and every Blood snippet comes from a package that CI compiles, lints, and tests on a pinned release.
+Blood is pre-alpha and ships a new release almost every day, so advice about it goes stale fast. Here, every `std` or package symbol a skill names is checked against the compiler's own signature files, and every Blood snippet comes from an example package in this repository that CI compiles, lints, and tests on a pinned release.
 
 ## Install
 
@@ -26,7 +26,7 @@ No Node.js? See [other ways to install](#other-ways-to-install).
 
 ## Example
 
-This code comes from [`orders-http-sqlite`](skills/blood-backend-api/examples/orders-http-sqlite/), one of the packages CI runs. A typed service becomes an HTTP API:
+This code comes from [`orders-http-sqlite`](skills/blood-backend-api/examples/orders-http-sqlite/), one of the Blood packages CI runs. In [`orders.blood`](skills/blood-backend-api/examples/orders-http-sqlite/orders.blood), a typed service becomes an HTTP API:
 
 ```blood
 @derive(http.Api)
@@ -40,7 +40,7 @@ pub service Orders {
 }
 ```
 
-Its test calls the API through the generated client and runs real SQL, without opening a socket or a file:
+This test, from [`orders_tests.blood`](skills/blood-backend-api/examples/orders-http-sqlite/orders_tests.blood), calls the API through the generated client and runs real SQL, without opening a socket or a file:
 
 ```blood
 test "a placed order can be read back through the typed client" {
@@ -59,7 +59,10 @@ To run it, install the Blood release named in [`BLOOD_VERSION`](BLOOD_VERSION):
 ```bash
 git clone https://github.com/LfJohnVo/type-o
 cd type-o/skills/blood-backend-api/examples/orders-http-sqlite
-blood pkg fetch && blood check && blood lint && blood test
+blood pkg fetch
+blood check
+blood lint
+blood test
 ```
 
 The last three commands print:
@@ -86,6 +89,22 @@ Blood's own repository ships a general [`blood` skill](https://github.com/anomal
 ```bash
 npx skills add anomalyco/blood --skill blood
 ```
+
+## Project layout
+
+Each skill is a folder that works on its own, so installing it means copying it:
+
+```text
+skills/<skill-name>/
+├── SKILL.md                    what the agent reads first
+├── references/                 details it opens only when a task needs them
+└── examples/<package-name>/    a complete Blood package
+    ├── package.blood           its manifest: capabilities and dependencies
+    ├── package.lock            exact commit and hash of each fetched package, if any
+    └── *.blood                 source and tests
+```
+
+All the Blood code lives in those example packages, each with its own manifest, such as [`orders-http-sqlite/package.blood`](skills/blood-backend-api/examples/orders-http-sqlite/package.blood). `blood-migration` adds a script that compares two installed Blood releases. The installers and the checks that CI runs are in [`scripts/`](scripts/).
 
 ## Compatibility
 
