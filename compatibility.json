@@ -18,9 +18,9 @@
       "status": "pass",
       "verified_version": "v0.0.26",
       "examples": 2,
-      "tokens": 1334,
+      "tokens": 1468,
       "token_budget": 1800,
-      "sig_anchors": 9
+      "sig_anchors": 16
     },
     "blood-migration": {
       "status": "pass",
