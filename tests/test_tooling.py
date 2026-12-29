@@ -169,42 +169,48 @@ class SigDiffTests(unittest.TestCase):
 class CompatMatrixTests(unittest.TestCase):
     def test_build_artifacts_three_state_badge(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            # Red when any skill fails
-            fail_file = Path(tmp) / "fail.json"
-            fail_file.write_text(
-                '{"skills": {"blood-migration": {"status": "fail", "examples": 2}}}',
-                encoding="utf-8",
-            )
-            _, badge_red, manifest, block = ucm.build_artifacts("v0.0.26", fail_file, None, touch_timestamp=False)
-            self.assertEqual(badge_red["color"], "red")
-            self.assertIn("Drift on v0.0.26", badge_red["message"])
-            self.assertIn("⚠️ Fail", block)
-            self.assertEqual(manifest["repository"], "LfJohnVo/type-o")
+            isolated_compat = Path(tmp) / "compatibility.json"
+            orig = ucm.COMPAT_PATH
+            try:
+                ucm.COMPAT_PATH = isolated_compat
+                # Red when any skill fails
+                fail_file = Path(tmp) / "fail.json"
+                fail_file.write_text(
+                    '{"skills": {"blood-migration": {"status": "fail", "examples": 2}}}',
+                    encoding="utf-8",
+                )
+                _, badge_red, manifest, block = ucm.build_artifacts("v0.0.26", fail_file, None, touch_timestamp=False)
+                self.assertEqual(badge_red["color"], "red")
+                self.assertIn("Drift on v0.0.26", badge_red["message"])
+                self.assertIn("⚠️ Fail", block)
+                self.assertEqual(manifest["repository"], "LfJohnVo/type-o")
 
-            # Green only when ALL skills report pass
-            pass_file = Path(tmp) / "pass.json"
-            pass_file.write_text(
-                '{"skills": {'
-                '"blood-migration": {"status": "pass"}, '
-                '"blood-effects-architecture": {"status": "pass"}, '
-                '"blood-verification": {"status": "pass"}, '
-                '"blood-backend-api": {"status": "pass"}'
-                "}}",
-                encoding="utf-8",
-            )
-            _, badge_green, _, _ = ucm.build_artifacts("v0.0.26", pass_file, None, touch_timestamp=False)
-            self.assertEqual(badge_green["color"], "brightgreen")
-            self.assertEqual(badge_green["message"], "Verified v0.0.26")
+                # Green only when ALL skills report pass
+                pass_file = Path(tmp) / "pass.json"
+                pass_file.write_text(
+                    '{"skills": {'
+                    '"blood-migration": {"status": "pass"}, '
+                    '"blood-effects-architecture": {"status": "pass"}, '
+                    '"blood-verification": {"status": "pass"}, '
+                    '"blood-backend-api": {"status": "pass"}'
+                    "}}",
+                    encoding="utf-8",
+                )
+                _, badge_green, _, _ = ucm.build_artifacts("v0.0.26", pass_file, None, touch_timestamp=False)
+                self.assertEqual(badge_green["color"], "brightgreen")
+                self.assertEqual(badge_green["message"], "Verified v0.0.26")
 
-            # Blue when partial / baseline only
-            partial_file = Path(tmp) / "partial.json"
-            partial_file.write_text(
-                '{"skills": {"blood-migration": {"status": "pass"}}}',
-                encoding="utf-8",
-            )
-            _, badge_blue, _, _ = ucm.build_artifacts("v0.0.26", partial_file, None, touch_timestamp=False)
-            self.assertEqual(badge_blue["color"], "blue")
-            self.assertEqual(badge_blue["message"], "Baseline v0.0.26")
+                # Blue when partial / baseline only
+                partial_file = Path(tmp) / "partial.json"
+                partial_file.write_text(
+                    '{"skills": {"blood-migration": {"status": "pass"}}}',
+                    encoding="utf-8",
+                )
+                _, badge_blue, _, _ = ucm.build_artifacts("v0.0.26", partial_file, None, touch_timestamp=False)
+                self.assertEqual(badge_blue["color"], "blue")
+                self.assertEqual(badge_blue["message"], "Baseline v0.0.26")
+            finally:
+                ucm.COMPAT_PATH = orig
 
     def test_existing_failure_persists_without_new_results(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

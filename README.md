@@ -12,12 +12,12 @@ Spec-driven, CI-verified [Agent Skills](https://agentskills.io/) for the **Blood
 <!-- BLOOD_COMPAT_MATRIX:START -->
 | Skill | Status | Verified Blood | `.blood` Examples | `SKILL.md` Budget | `.sig` Anchors |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1329 / 1800 tok | 8 |
-| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1334 / 1800 tok | 9 |
-| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1338 / 1800 tok | 7 |
-| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Baseline | `v0.0.26` | 2 | 1285 / 1800 tok | 4 |
+| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1329 / 1800 tok | 8 |
+| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1334 / 1800 tok | 9 |
+| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1338 / 1800 tok | 7 |
+| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1285 / 1800 tok | 4 |
 
-> **Pinned baseline:** `v0.0.26` · **Last matrix sync (UTC):** `2026-12-29T01:56:26Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)
+> **Pinned baseline:** `v0.0.26` · **Last matrix sync (UTC):** `2026-12-29T04:25:56Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)
 <!-- BLOOD_COMPAT_MATRIX:END -->
 
 > **Note:** Local baseline metadata is verified statically with `validate-skills.py`, `sig-diff.py --self-test`, and `tests/test_tooling.py`. Full `blood check` + `blood test` verification executes automatically on `ubuntu-24.04` runners in [ci.yml](.github/workflows/ci.yml) and [blood-drift-watch.yml](.github/workflows/blood-drift-watch.yml).
