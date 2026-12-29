@@ -1,0 +1,112 @@
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  governance-and-lint:
+    name: OpenSpec, Skill Tokens & Lint
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Validate OpenSpec & workflow hardening
+        run: python3 scripts/validate-openspec.py
+
+      - name: Validate skills frontmatter, tokens, structure & examples
+        run: python3 scripts/validate-skills.py --check-tokens --check-structure
+
+      - name: Self-test signature drift detector
+        run: python3 scripts/sig-diff.py --self-test
+
+      - name: Run tooling unit tests
+        run: python3 -m unittest discover -s tests -v
+
+      - name: Verify compatibility matrix, badges & manifest sync
+        run: python3 scripts/update-compat-matrix.py --check
+
+      - name: Markdown lint
+        uses: DavidAnson/markdownlint-cli2-action@3ce8f712b5d8f31acd8e201be6d97e3d2bb23eb7 # v25.1.0
+        with:
+          globs: "**/*.md"
+
+      - name: Offline link check
+        uses: lycheeverse/lychee-action@e7477775783ea5526144ba13e8db5eec57747ce8 # v2.9.0
+        with:
+          args: --config .lychee.toml --no-progress '**/*.md'
+          fail: true
+
+  verify-blood-examples:
+    name: Verify .blood Examples & .sig Anchors
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Read pinned Blood version
+        id: blood_ver
+        run: |
+          VER="$(tr -d '[:space:]' < BLOOD_VERSION)"
+          echo "version=${VER}" >> "$GITHUB_OUTPUT"
+
+      - name: Restore Blood toolchain cache
+        id: cache_blood_bin
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.blood
+          key: blood-bin-linux-x86_64-${{ steps.blood_ver.outputs.version }}
+
+      - name: Restore Blood incremental build cache
+        uses: actions/cache@5a3ec84eff668545956fd18022155c47e93e2684 # v4.2.3
+        with:
+          path: ~/.cache/blood
+          key: blood-cache-linux-x86_64-${{ steps.blood_ver.outputs.version }}-${{ hashFiles('skills/**/examples/**') }}
+          restore-keys: |
+            blood-cache-linux-x86_64-${{ steps.blood_ver.outputs.version }}-
+
+      - name: Install pinned Blood toolchain
+        if: steps.cache_blood_bin.outputs.cache-hit != 'true'
+        env:
+          BLOOD_TARGET_VERSION: ${{ steps.blood_ver.outputs.version }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/install-blood-ci.sh "$BLOOD_TARGET_VERSION" "$HOME/.blood"
+
+      - name: Export Blood PATH and CPU fallback
+        run: |
+          echo "$HOME/.blood" >> "$GITHUB_PATH"
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          if ! grep -qw avx2 /proc/cpuinfo || ! grep -qw bmi2 /proc/cpuinfo; then
+            echo "BLOOD_CPU=generic" >> "$GITHUB_ENV"
+          fi
+
+      - name: Validate skill sig-anchors against std.sig and pkg.sig
+        run: python3 scripts/validate-skills.py --sig-dir "$HOME/.blood/share/skill"
+
+      - name: Run blood check and blood test on all examples
+        run: bash scripts/run-blood-examples.sh --results verification-results.json
+
+      - name: Upload verification results
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: verification-results
+          path: verification-results.json
+          retention-days: 14

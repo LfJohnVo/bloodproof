@@ -1,0 +1,248 @@
+name: Blood Drift Watch
+
+on:
+  schedule:
+    - cron: "17 6 * * *"
+  workflow_dispatch:
+    inputs:
+      target_version:
+        description: "Optional Blood release tag to evaluate (e.g. v0.0.27)"
+        required: false
+        default: ""
+      force_run:
+        description: "Run verification even when latest tag matches BLOOD_VERSION"
+        type: boolean
+        required: false
+        default: false
+
+permissions: {}
+
+concurrency:
+  group: blood-drift-watch
+  cancel-in-progress: false
+
+jobs:
+  check-upstream:
+    name: Detect anomalyco/blood Release
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+    outputs:
+      current_version: ${{ steps.detect.outputs.current_version }}
+      latest_version: ${{ steps.detect.outputs.latest_version }}
+      should_run: ${{ steps.detect.outputs.should_run }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+
+      - name: Query latest anomalyco/blood release
+        id: detect
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_TARGET: ${{ inputs.target_version }}
+          INPUT_FORCE: ${{ inputs.force_run }}
+        run: |
+          CURRENT="$(tr -d '[:space:]' < BLOOD_VERSION)"
+          if [ -n "$INPUT_TARGET" ]; then
+            LATEST="$INPUT_TARGET"
+          else
+            LATEST="$(gh api repos/anomalyco/blood/releases/latest --jq '.tag_name')"
+          fi
+          echo "current_version=${CURRENT}" >> "$GITHUB_OUTPUT"
+          echo "latest_version=${LATEST}" >> "$GITHUB_OUTPUT"
+          if [ "$LATEST" != "$CURRENT" ] || [ "$INPUT_FORCE" = "true" ]; then
+            echo "should_run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_run=false" >> "$GITHUB_OUTPUT"
+            echo "No upstream drift detected (${CURRENT})." >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+  verify-and-report:
+    name: Diff .sig, Test Examples & Update Matrix
+    needs: check-upstream
+    if: needs.check-upstream.outputs.should_run == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      pull-requests: write
+      issues: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          fetch-depth: 0
+
+      - name: Install baseline and candidate Blood toolchains
+        env:
+          PREV_VER: ${{ needs.check-upstream.outputs.current_version }}
+          NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          bash scripts/install-blood-ci.sh "$PREV_VER" "$RUNNER_TEMP/blood-prev"
+          bash scripts/install-blood-ci.sh "$NEXT_VER" "$RUNNER_TEMP/blood-next"
+          echo "$RUNNER_TEMP/blood-next" >> "$GITHUB_PATH"
+          echo "$RUNNER_TEMP/blood-next/bin" >> "$GITHUB_PATH"
+          if [ -x "$RUNNER_TEMP/blood-prev/blood" ]; then
+            echo "BLOOD_PREV_BIN=$RUNNER_TEMP/blood-prev/blood" >> "$GITHUB_ENV"
+          else
+            echo "BLOOD_PREV_BIN=$RUNNER_TEMP/blood-prev/bin/blood" >> "$GITHUB_ENV"
+          fi
+          if [ -x "$RUNNER_TEMP/blood-next/blood" ]; then
+            echo "BLOOD_NEXT_BIN=$RUNNER_TEMP/blood-next/blood" >> "$GITHUB_ENV"
+          else
+            echo "BLOOD_NEXT_BIN=$RUNNER_TEMP/blood-next/bin/blood" >> "$GITHUB_ENV"
+          fi
+          if ! grep -qw avx2 /proc/cpuinfo || ! grep -qw bmi2 /proc/cpuinfo; then
+            echo "BLOOD_CPU=generic" >> "$GITHUB_ENV"
+          fi
+
+      - name: Compute std.sig / pkg.sig diff and impacted skills
+        id: sigdiff
+        env:
+          PREV_VER: ${{ needs.check-upstream.outputs.current_version }}
+          NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
+        run: |
+          python3 scripts/sig-diff.py \
+            --prev "$RUNNER_TEMP/blood-prev/share/skill" \
+            --next "$RUNNER_TEMP/blood-next/share/skill" \
+            --prev-version "$PREV_VER" \
+            --next-version "$NEXT_VER" \
+            --prev-blood-bin "$BLOOD_PREV_BIN" \
+            --next-blood-bin "$BLOOD_NEXT_BIN" \
+            --json-out drift-report.json \
+            --md-out drift-report.md
+
+      - name: Validate sig-anchors and run all .blood examples
+        id: verify
+        continue-on-error: true
+        run: |
+          set +e
+          python3 scripts/validate-skills.py --sig-dir "$RUNNER_TEMP/blood-next/share/skill" > anchor-check.log 2>&1
+          ANCHOR_RC=$?
+          BLOOD_SIG_DIR="$RUNNER_TEMP/blood-next/share/skill" bash scripts/run-blood-examples.sh --results verification-results.json > examples-check.log 2>&1
+          TEST_RC=$?
+          if [ "$ANCHOR_RC" -eq 0 ] && [ "$TEST_RC" -eq 0 ]; then
+            echo "status=pass" >> "$GITHUB_OUTPUT"
+          else
+            echo "status=fail" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
+      - name: Upload drift artifacts
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: blood-drift-diagnostics
+          path: |
+            drift-report.json
+            drift-report.md
+            verification-results.json
+            anchor-check.log
+            examples-check.log
+          retention-days: 30
+
+      - name: Green path — open/update compatibility PR
+        if: steps.verify.outputs.status == 'pass'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          BRANCH="chore/blood-compat-${NEXT_VER}"
+          python3 scripts/update-compat-matrix.py \
+            --bump-blood-version "$NEXT_VER" \
+            --results verification-results.json \
+            --sig-dir "$RUNNER_TEMP/blood-next/share/skill"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "$BRANCH"
+          git add BLOOD_VERSION openspec/project.md skills/*/SKILL.md compatibility.json badges/blood-compat.json skills-manifest.json README.md
+          if git diff --cached --quiet; then
+            echo "Compatibility files already up to date for ${NEXT_VER}."
+            exit 0
+          fi
+          git commit -m "chore(compat): verify skills on Blood ${NEXT_VER}"
+          git push --force-with-lease origin "$BRANCH"
+          OPEN_DRIFT="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number --jq '.[0].number // empty')"
+          CLOSE_LINE=""
+          if [ -n "$OPEN_DRIFT" ]; then
+            CLOSE_LINE="$(printf '\n\nCloses #%s' "$OPEN_DRIFT")"
+          fi
+          EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+          PR_BODY="$(printf 'Verified all skills and `.blood` examples on Blood `%s`.%s\n\n' "$NEXT_VER" "$CLOSE_LINE"; cat drift-report.md)"
+          if [ -n "$EXISTING_PR" ]; then
+            gh pr edit "$EXISTING_PR" --repo "$REPO_SLUG" --title "chore(compat): verify skills on Blood ${NEXT_VER}" --body "$PR_BODY"
+          else
+            gh pr create --repo "$REPO_SLUG" --base main --head "$BRANCH" --title "chore(compat): verify skills on Blood ${NEXT_VER}" --body "$PR_BODY"
+          fi
+
+      - name: Red path — update idempotent blood-drift Issue and Draft PR
+        if: steps.verify.outputs.status != 'pass'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
+          PREV_VER: ${{ needs.check-upstream.outputs.current_version }}
+          REPO_SLUG: ${{ github.repository }}
+        run: |
+          BRANCH="chore/blood-drift-${NEXT_VER}"
+          TITLE="[blood-drift] Breaking drift detected on Blood ${NEXT_VER}"
+          gh label create "blood-drift" --repo "$REPO_SLUG" --color "d73a4a" --description "Automated upstream Blood drift alert" --force
+          gh label create "breaking-change" --repo "$REPO_SLUG" --color "b60205" --description "Breaking signature or example failure" --force
+          {
+            echo "## Upstream Blood Drift Alert: \`${PREV_VER}\` -> \`${NEXT_VER}\`"
+            echo ""
+            echo "\`main\` remains pinned to \`${PREV_VER}\` until all invariants and examples pass on \`${NEXT_VER}\`."
+            echo ""
+            cat drift-report.md
+            echo ""
+            echo "<details><summary>Anchor Validation Log</summary>"
+            echo ""
+            echo '```text'
+            tail -n 80 anchor-check.log 2>/dev/null || true
+            echo '```'
+            echo "</details>"
+            echo ""
+            echo "<details><summary>Example Execution Log</summary>"
+            echo ""
+            echo '```text'
+            tail -n 120 examples-check.log 2>/dev/null || true
+            echo '```'
+            echo "</details>"
+            echo ""
+            echo "### Ready-to-Use Agent Prompt"
+            echo ""
+            echo '```text'
+            echo "Apply the blood-migration skill on branch ${BRANCH} to update impacted skills and .blood examples from ${PREV_VER} to ${NEXT_VER} using drift-report.md. Preserve all where refinements and test invariants."
+            echo '```'
+          } > issue-body.md
+
+          EXISTING_ISSUE="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number --jq '.[0].number // empty')"
+          if [ -n "$EXISTING_ISSUE" ]; then
+            gh issue edit "$EXISTING_ISSUE" --repo "$REPO_SLUG" --title "$TITLE" --body-file issue-body.md
+          else
+            gh issue create --repo "$REPO_SLUG" --title "$TITLE" --label "blood-drift,breaking-change" --body-file issue-body.md
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin "$BRANCH" >/dev/null 2>&1; then
+            git fetch origin "$BRANCH"
+            git checkout -B "$BRANCH" "origin/$BRANCH"
+          else
+            git checkout -B "$BRANCH"
+          fi
+          mkdir -p .drift
+          cp drift-report.md .drift/latest-drift-report.md
+          git add .drift/latest-drift-report.md
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(drift): capture diagnostic report for Blood ${NEXT_VER}"
+            git push origin "$BRANCH"
+            EXISTING_PR="$(gh pr list --repo "$REPO_SLUG" --head "$BRANCH" --state open --json number --jq '.[0].number // empty')"
+            if [ -n "$EXISTING_PR" ]; then
+              gh pr edit "$EXISTING_PR" --repo "$REPO_SLUG" --title "$TITLE" --body-file issue-body.md
+            else
+              gh pr create --repo "$REPO_SLUG" --draft --base main --head "$BRANCH" --title "$TITLE" --label "blood-drift,breaking-change" --body-file issue-body.md
+            fi
+          fi

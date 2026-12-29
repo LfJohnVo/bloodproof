@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: OpenSpec Governance & Architecture
+    url: https://github.com/LfJohnVo/type-o/tree/main/openspec
+    about: Review project specifications and active change proposals before opening an issue.
+  - name: Upstream Blood Releases
+    url: https://github.com/anomalyco/blood/releases
+    about: Verify the latest anomalyco/blood release tag and changelog.
+  - name: Security Vulnerability Reporting
+    url: https://github.com/LfJohnVo/type-o/security/advisories/new
+    about: Report security issues privately via GitHub Security Advisories.

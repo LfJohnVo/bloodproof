@@ -1,0 +1,76 @@
+/// Mutual-exclusion lease lock protocol exhaustively verified across all reachable states
+/// with a zero-allocation safety predicate (`@budget(max_heap_allocs: 0)`).
+namespace lease_lock_protocol
+
+@derive(Copy, Eq)
+pub struct LeaseState {
+    holder_a: bool
+    holder_b: bool
+    epoch: u64
+}
+
+@derive(Copy)
+pub enum LeaseOp {
+    AcquireA
+    ReleaseA
+    AcquireB
+    ReleaseB
+}
+
+priv fn step(state: LeaseState, op: LeaseOp) -> LeaseState {
+    match op {
+        .AcquireA => if !state.holder_a && !state.holder_b {
+            LeaseState { holder_a: true, holder_b: false, epoch: state.epoch + 1 }
+        } else {
+            state
+        }
+        .ReleaseA => if state.holder_a {
+            LeaseState { holder_a: false, holder_b: state.holder_b, epoch: state.epoch }
+        } else {
+            state
+        }
+        .AcquireB => if !state.holder_a && !state.holder_b {
+            LeaseState { holder_a: false, holder_b: true, epoch: state.epoch + 1 }
+        } else {
+            state
+        }
+        .ReleaseB => if state.holder_b {
+            LeaseState { holder_a: state.holder_a, holder_b: false, epoch: state.epoch }
+        } else {
+            state
+        }
+    }
+}
+
+@budget(max_heap_allocs: 0)
+priv fn mutex_holds(state: LeaseState) -> bool {
+    !(state.holder_a && state.holder_b)
+}
+
+@budget(max_heap_allocs: 0)
+priv fn epoch_monotone(prev: LeaseState, next: LeaseState) -> bool {
+    next.epoch >= prev.epoch
+}
+
+test "exhaustive lease protocol satisfies mutual exclusion and epoch monotonicity" {
+    let start = LeaseState { holder_a: false, holder_b: false, epoch: 0 }
+    let visited: Vec<LeaseState> = [start]
+    let idx: u64 = 0
+    while idx < visited.len() {
+        let cur = visited[idx]
+        assert mutex_holds(cur)
+        let ops: [LeaseOp; 4] = [.AcquireA, .ReleaseA, .AcquireB, .ReleaseB]
+        for op in ops {
+            let next = step(cur, op)
+            assert mutex_holds(next)
+            assert epoch_monotone(cur, next)
+            // Bound epoch exploration to 2 full acquire/release cycles (finite model).
+            if next.epoch <= 2 && !visited.contains(next) {
+                visited.push(next)
+            }
+        }
+        idx += 1
+    }
+    // epoch=0: 1 free; epoch=1: 2 held + 1 free; epoch=2: 2 held + 1 free => 7 states.
+    assert visited.len() == 7
+}

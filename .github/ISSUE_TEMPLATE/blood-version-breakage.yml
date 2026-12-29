@@ -1,0 +1,45 @@
+name: Blood Version Breakage
+description: Report a skill or example package broken by an anomalyco/blood v0.0.x release.
+title: "[blood-drift] Breakage on Blood v0.0."
+labels:
+  - blood-drift
+  - breaking-change
+body:
+  - type: input
+    id: blood_version
+    attributes:
+      label: Blood Version
+      description: Exact upstream release tag from anomalyco/blood.
+      placeholder: v0.0.27
+    validations:
+      required: true
+  - type: checkboxes
+    id: skills
+    attributes:
+      label: Affected Skills
+      options:
+        - label: blood-migration
+        - label: blood-effects-architecture
+        - label: blood-verification
+        - label: blood-backend-api
+  - type: textarea
+    id: sig_diff
+    attributes:
+      label: std.sig / pkg.sig Diff Summary
+      description: Paste removed or modified signatures from scripts/sig-diff.py or blood map --sig.
+      render: diff
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Compiler / Test Error Output
+      description: Output from blood check or blood test.
+      render: shell
+    validations:
+      required: true
+  - type: textarea
+    id: notes
+    attributes:
+      label: Remediation Notes
+      description: Any suggested migration pattern preserving original invariants.

@@ -1,0 +1,42 @@
+{
+  "repository": "LfJohnVo/type-o",
+  "verified_blood_version": "v0.0.26",
+  "verified_at_utc": "2026-12-29T04:25:56Z",
+  "std_sig_sha256": "0e34c5103002baaf399a0614002062416884ce681fcb641191058d0f7ead4ea1",
+  "pkg_sig_sha256": "1ae6ba0a19b0d4d4e2033c501701ea6d89cc788938889242bec5371231bb6137",
+  "workflow_url": "https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml",
+  "skills": {
+    "blood-backend-api": {
+      "status": "pass",
+      "verified_version": "v0.0.26",
+      "examples": 2,
+      "tokens": 1329,
+      "token_budget": 1800,
+      "sig_anchors": 8
+    },
+    "blood-effects-architecture": {
+      "status": "pass",
+      "verified_version": "v0.0.26",
+      "examples": 2,
+      "tokens": 1334,
+      "token_budget": 1800,
+      "sig_anchors": 9
+    },
+    "blood-migration": {
+      "status": "pass",
+      "verified_version": "v0.0.26",
+      "examples": 2,
+      "tokens": 1338,
+      "token_budget": 1800,
+      "sig_anchors": 7
+    },
+    "blood-verification": {
+      "status": "pass",
+      "verified_version": "v0.0.26",
+      "examples": 2,
+      "tokens": 1285,
+      "token_budget": 1800,
+      "sig_anchors": 4
+    }
+  }
+}

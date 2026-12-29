@@ -1,0 +1,50 @@
+# DevOps and CI/CD Specification
+
+## Purpose
+
+Enforce supply-chain hardening, minimal permissions, deterministic Blood toolchain caching, and automated semantic releases across all GitHub Actions workflows in `LfJohnVo/type-o`.
+
+## Requirements
+
+### Requirement: Least-Privilege Workflow Permissions
+
+Every workflow file under `.github/workflows/*.yml` MUST declare `permissions: {}` at top level and grant only job-scoped permissions strictly required by that job.
+
+#### Scenario: Over-privileged workflow is blocked
+
+- **WHEN** `scripts/validate-openspec.py` audits `.github/workflows/*.yml` and finds a missing top-level `permissions: {}` declaration or `write-all`
+- **THEN** validation MUST exit non-zero and identify the offending workflow file.
+
+### Requirement: Immutable Action Pinning and Safe Shell Inputs
+
+Every external `uses:` reference in `.github/workflows/*.yml` MUST be pinned to a full 40-character hexadecimal Git commit SHA with a human-readable version comment.
+
+- Dynamic values (branch names, tags, issue titles, user inputs) MUST be passed through `env:` variables rather than interpolated directly into shell `run:` commands.
+
+#### Scenario: Mutable tag reference fails governance audit
+
+- **WHEN** a workflow contains `uses: actions/checkout@v4` without a 40-character commit SHA
+- **THEN** `scripts/validate-openspec.py` MUST fail and report the unpinned action line.
+
+### Requirement: Two-Tier Blood Toolchain Caching
+
+CI and drift workflows MUST run on `ubuntu-24.04` x86-64 and cache:
+
+1. Toolchain and signature bundle at `~/.blood` keyed by `BLOOD_VERSION`.
+2. Incremental build artifacts at `~/.cache/blood` keyed by `BLOOD_VERSION` and `skills/**/examples/**`.
+
+- `scripts/install-blood-ci.sh` MUST verify `avx2`/`bmi2` support in `/proc/cpuinfo` and export `BLOOD_CPU=generic` if absent.
+
+#### Scenario: Runner resolves Blood binary dynamically
+
+- **WHEN** a new `anomalyco/blood` release changes the tarball filename suffix
+- **THEN** `scripts/install-blood-ci.sh` MUST match the Linux x86-64 archive from the GitHub Releases API `assets[]` array instead of assuming a hardcoded filename.
+
+### Requirement: Automated Semantic Releases with Provenance
+
+`.github/workflows/release.yml` MUST automate versioning and `CHANGELOG.md` via Conventional Commits and Release Please, attach packaged skill archives (`tar.gz`, `zip`, `SHA256SUMS.txt`), and generate SLSA build provenance attestations with `actions/attest-build-provenance`.
+
+#### Scenario: Release tag produces attested bundles
+
+- **WHEN** a Release Please PR merges and creates a new tag on `https://github.com/LfJohnVo/type-o`
+- **THEN** `release.yml` MUST build the archives, compute `SHA256SUMS.txt`, generate attestations, and upload assets to the GitHub Release.
