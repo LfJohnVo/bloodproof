@@ -546,6 +546,9 @@ class ValidateOpenSpecTests(unittest.TestCase):
             "    steps:\n"
             '      - run: bash scripts/install-blood-ci.sh "$VER" "$HOME/.blood"\n'
             '      - name: "write results"\n'
+            '        env: { MODE: write }\n'
+            "    env:\n"
+            '      MODE: "write"\n'
             "  report:\n"
             "    permissions:\n"
             "      contents: write\n"
@@ -553,7 +556,13 @@ class ValidateOpenSpecTests(unittest.TestCase):
             "      - run: gh pr create\n"
         )
         self.assertEqual(vo.toolchain_jobs_with_write(workflow), [])
-        for granted in ("issues: write", 'issues: "write"', "issues: 'write' # labels", "{ issues: write, actions: read }"):
+        for granted in (
+            "issues: write",
+            'issues: "write"',
+            "issues: 'write' # labels",
+            "{ issues: write, actions: read }",
+            "contents: read\n# labels\n\n      issues: write",
+        ):
             for jobs in ("jobs:\n", "jobs: # two jobs\n"):
                 with self.subTest(granted=granted, jobs=jobs):
                     unsafe = workflow.replace("contents: read", granted).replace("jobs:\n", jobs)

@@ -132,6 +132,12 @@ def check_placeholders(errors: list[str]) -> None:
                 errors.append(f"Unresolved placeholder '{marker}' found in {path.relative_to(ROOT)}")
 
 
+# A `permissions` mapping with everything nested in it, or the `permission-…` input of an action.
+# Comments and blank lines don't end the mapping.
+PERMISSIONS_RE = re.compile(r"^( +)permission.*(?:\n(?:\1 +.*|[ \t]*(?:#.*)?$))*", re.MULTILINE)
+WRITE_RE = re.compile(r""":\s*(["']?)write\1\s*(?:[,}#]|$)""", re.MULTILINE)
+
+
 def toolchain_jobs_with_write(text: str) -> list[str]:
     """Jobs that run a downloaded Blood toolchain while holding a write permission."""
     end = r"[ \t]*(?:#.*)?$"  # a YAML key may carry a comment
@@ -140,7 +146,7 @@ def toolchain_jobs_with_write(text: str) -> list[str]:
     return [
         job.partition(":")[0]
         for job in jobs
-        if "install-blood-ci.sh" in job and re.search(r""":\s*(["']?)write\1\s*(?:[,}#]|$)""", job, re.MULTILINE)
+        if "install-blood-ci.sh" in job and any(WRITE_RE.search(block.group()) for block in PERMISSIONS_RE.finditer(job))
     ]
 
 
