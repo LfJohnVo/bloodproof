@@ -1,0 +1,73 @@
+/// Observable backend API example: `@derive(std.Json, Eq, Show)`, service/layer
+/// repository separation with a forwarding telemetry wrapper, `std.json.Cursor`
+/// zero-copy inspection, and in-process HTTP wire response verification.
+namespace observable_order_api
+
+@derive(std.Json, Eq, Show)
+pub struct Order {
+    pub id: u64
+    pub customer: str
+    pub total_cents: u64
+}
+
+pub service OrderRepo {
+    fn find_by_id(id: u64) -> Option<Order>;
+}
+
+pub layer OrderRepo.Memory: OrderRepo {
+    fn find_by_id(id: u64) -> Option<Order> {
+        if id == 42 {
+            return .Some(Order { id: 42, customer: "alice", total_cents: 1990 })
+        }
+        .None
+    }
+}
+
+pub layer OrderRepo.Observed: OrderRepo needs { OrderRepo, std.sys.Clock } {
+    fn find_by_id(id: u64) -> Option<Order> {
+        let _start = std.sys.Clock.now()
+        OrderRepo.find_by_id(id)
+    }
+    ..
+}
+
+priv fn http_json_response(status: u64, reason: str, body: str) -> str {
+    "HTTP/1.1 $status $reason\r\nContent-Type: application/json\r\nContent-Length: ${body.len()}\r\nConnection: close\r\n\r\n$body"
+}
+
+priv fn get_order_response(id: u64) -> str needs { OrderRepo } {
+    if id == 0 {
+        return http_json_response(400, "Bad Request", "{\"error\":\"invalid_id\"}")
+    }
+    match OrderRepo.find_by_id(id) {
+        .Some(order) => http_json_response(200, "OK", std.json.encode(order))
+        .None => http_json_response(404, "Not Found", "{\"error\":\"not_found\"}")
+    }
+}
+
+test "derived Order serializes and parses cleanly with Cursor" {
+    let original = Order { id: 42, customer: "alice", total_cents: 1990 }
+    let encoded = std.json.encode(original)
+    let decoded = std.json.decode<Order>(encoded)?
+    assert decoded == original
+
+    let raw = std.bytes.of_str(encoded)
+    let c = std.json.Cursor.new(raw)
+    assert c.field("total_cents")?.as_u64()? == 1990
+}
+
+test "forwarding telemetry layer serves in-process order responses" {
+    provide { std.sys.Clock.Test, OrderRepo.Memory, OrderRepo.Observed } {
+        std.sys.Clock.Test.advance(std.time.nanos(100))
+        let ok_res = get_order_response(42)
+        assert ok_res.starts_with("HTTP/1.1 200 OK")
+        assert ok_res.contains("Content-Type: application/json")
+        assert ok_res.contains("\"customer\":\"alice\"")
+
+        let bad_res = get_order_response(0)
+        assert bad_res.starts_with("HTTP/1.1 400 Bad Request")
+
+        let miss_res = get_order_response(99)
+        assert miss_res.starts_with("HTTP/1.1 404 Not Found")
+    }
+}

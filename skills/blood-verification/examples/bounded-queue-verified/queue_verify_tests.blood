@@ -1,0 +1,107 @@
+/// Bounded queue verified with `where` refinement types, `requires`/`ensures`
+/// contracts, exhaustive finite-state reachability checks, and deterministic PRNG sweeps.
+namespace bounded_queue_verified
+
+pub type Capacity = u64 where self >= 1 && self <= 64
+
+@derive(Copy, Eq)
+pub struct QueueState {
+    cap: u64
+    len: u64
+    closed: bool
+}
+
+@derive(Copy)
+pub enum QueueAction {
+    Push
+    Pop
+    Close
+}
+
+priv fn step_len(len: u64, cap: u64, closed: bool, action: QueueAction) -> u64
+    requires cap >= 1 && cap <= 64 && len <= cap
+    ensures { r => r <= cap }
+{
+    match action {
+        .Push => if !closed && len < cap { len + 1 } else { len }
+        .Pop => if len > 0 { len - 1 } else { 0 }
+        .Close => len
+    }
+}
+
+priv fn step(state: QueueState, action: QueueAction) -> QueueState {
+    let next_len = step_len(state.len, state.cap, state.closed, action)
+    let next_closed = match action {
+        .Close => true
+        _ => state.closed
+    }
+    QueueState { cap: state.cap, len: next_len, closed: next_closed }
+}
+
+priv fn push_state(mut visited: Vec<QueueState>, s: QueueState) {
+    if !visited.contains(s) {
+        visited.push(s)
+    }
+}
+
+priv fn explore_all_reachable(cap: u64) -> u64 {
+    let initial = QueueState { cap: cap, len: 0, closed: false }
+    let visited: Vec<QueueState> = [initial]
+    let idx: u64 = 0
+    while idx < visited.len() {
+        let cur = visited[idx]
+        assert cur.len <= cur.cap
+        let actions: [QueueAction; 3] = [.Push, .Pop, .Close]
+        for action in actions {
+            let next = step(cur, action)
+            assert next.len <= next.cap
+            if cur.closed {
+                assert next.closed
+                assert next.len <= cur.len
+            }
+            push_state(mut visited, next)
+        }
+        idx += 1
+    }
+    visited.len()
+}
+
+priv fn xorshift64(x: u64) -> u64 {
+    let a = x ^ (x << 13)
+    let b = a ^ (a >> 7)
+    b ^ (b << 17)
+}
+
+test "refinement type rejects out-of-range capacities" {
+    assert Capacity.check(0) is .None
+    assert Capacity.check(65) is .None
+    assert Capacity.check(16) is .Some(_)
+}
+
+test "exhaustive finite-state model preserves bounds and closed monotonicity" {
+    let states = explore_all_reachable(3)
+    // cap=3 yields 4 lengths (0..=3) x 2 closed flags = 8 reachable states.
+    assert states == 8
+}
+
+test "push pop and close sequences preserve invariants across PRNG sweep" {
+    let seed: u64 = 0x9e37_79b9_7f4a_7c15
+    let cap_raw = (seed % 16) + 1
+    let .Some(cap) = Capacity.check(cap_raw) else { assert false; return }
+    let state = QueueState { cap: cap, len: 0, closed: false }
+    for _ in 0..64 {
+        seed = xorshift64(seed)
+        let action: QueueAction = match seed % 3 {
+            0 => .Push
+            1 => .Pop
+            _ => .Close
+        }
+        let prev = state
+        state = step(state, action)
+        assert state.len <= state.cap
+        if prev.closed {
+            assert state.closed
+            assert state.len <= prev.len
+        }
+    }
+}

@@ -1,0 +1,60 @@
+/// Hexagonal ledger example: effect-free domain core, custom service/layer port,
+/// isolated `std.sys.MemFs` / `Clock.Test` / `Stdio.Capture` tests, and deterministic `std.tasks`.
+namespace hexagonal_ledger
+
+priv fn apply_delta(balance: i64, delta: i64) -> i64 {
+    balance + delta
+}
+
+priv fn can_withdraw(balance: i64, amount: i64) -> bool {
+    amount > 0 && balance >= amount
+}
+
+pub service AuditSink {
+    fn record(entry: str) fails { std.sys.IoError };
+}
+
+pub layer AuditSink.Stdout: AuditSink needs { std.sys.Stdio } {
+    fn record(entry: str) fails { std.sys.IoError } {
+        std.sys.Stdio.write_out("$entry\n")?
+    }
+}
+
+priv fn save_balance(path: str, balance: i64) needs { std.sys.Fs, std.sys.Clock, AuditSink } fails { std.sys.IoError } {
+    let ts = std.sys.Clock.now()
+    std.sys.write_text(path, "$balance")?
+    AuditSink.record("ts=$ts balance=$balance")?
+}
+
+priv fn load_balance(path: str) -> i64 needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, std.Overflow } {
+    let text = std.sys.Fs.read_text(path)?
+    std.num.parse_i64(text.trim())?
+}
+
+priv fn batch_totals(a: i64, b: i64) -> i64 needs { std.tasks.Tasks } {
+    let (left, right) = all { apply_delta(a, 10), apply_delta(b, 20) }
+    left + right
+}
+
+test "pure domain enforces non-negative withdrawal guard" {
+    assert can_withdraw(100, 40)
+    assert !can_withdraw(100, 101)
+    assert !can_withdraw(100, 0)
+    assert apply_delta(100, -40) == 60
+}
+
+test "adapter runs deterministically with MemFs, Clock.Test, and Stdio.Capture" {
+    provide { std.sys.MemFs, std.sys.Clock.Test, std.sys.Stdio.Capture, AuditSink.Stdout } {
+        std.sys.Clock.Test.advance(std.time.nanos(42))
+        let updated = apply_delta(250, -75)
+        save_balance("/balance.txt", updated)?
+        assert load_balance("/balance.txt")? == 175
+        assert std.sys.Stdio.Capture.stdout_text()? == "ts=42 balance=175\n"
+    }
+}
+
+test "concurrent batch joins deterministically" {
+    provide { std.tasks.Tasks.Deterministic } {
+        assert batch_totals(100, 200) == 330
+    }
+}

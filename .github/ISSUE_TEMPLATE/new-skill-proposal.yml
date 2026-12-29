@@ -1,0 +1,35 @@
+name: New Skill Proposal
+description: Propose a new executable Blood Agent Skill for LfJohnVo/type-o.
+title: "[skill-proposal] blood-"
+labels:
+  - enhancement
+  - openspec
+body:
+  - type: input
+    id: skill_name
+    attributes:
+      label: Proposed Skill Name (kebab-case)
+      placeholder: blood-concurrency-patterns
+    validations:
+      required: true
+  - type: textarea
+    id: gap
+    attributes:
+      label: Agent Failure Mode & Non-Duplication Check
+      description: Explain what coding agents get wrong today and confirm this is not duplicated in anomalyco/blood's skills/blood/SKILL.md.
+    validations:
+      required: true
+  - type: input
+    id: sig_anchors
+    attributes:
+      label: Target std.sig / pkg.sig Anchors
+      placeholder: std.task.Tasks,std.sys.Clock
+    validations:
+      required: true
+  - type: textarea
+    id: example_plan
+    attributes:
+      label: Headless Executable Example Plan
+      description: Describe the deterministic .blood example package (no GPU, UI, or external DB daemon) that will back this skill in CI.
+    validations:
+      required: true

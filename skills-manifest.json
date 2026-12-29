@@ -1,0 +1,87 @@
+{
+  "schema_version": "1.0",
+  "repository": "LfJohnVo/type-o",
+  "catalog_url": "https://github.com/LfJohnVo/type-o",
+  "install_command": "npx skills add LfJohnVo/type-o",
+  "verified_blood_version": "v0.0.26",
+  "generated_at_utc": "2026-12-29T01:56:26Z",
+  "skills": [
+    {
+      "name": "blood-backend-api",
+      "version": "0.1.0",
+      "description": "Build observable Blood HTTP and DB services using pkg/http, pkg/sql, pkg/pg, pkg/otel, and std.json. Use when designing typed APIs, repository layers, telemetry wrappers, or in-process tests.",
+      "verified_blood_version": "v0.0.26",
+      "path": "skills/blood-backend-api",
+      "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-backend-api",
+      "tokens": 1263,
+      "sha256": "bae46e3a2c3a4bdaac0632589c4984c62d40f587476c245915af11617c1eb5e2",
+      "sig_anchors": [
+        "http",
+        "sql",
+        "pg",
+        "otel",
+        "std.json",
+        "std.sys.Clock"
+      ],
+      "examples": [
+        "examples/observable-order-api"
+      ]
+    },
+    {
+      "name": "blood-effects-architecture",
+      "version": "0.1.0",
+      "description": "Design capability-audited Blood modules using typed effects (needs/provide), MemFs, and Tasks.Deterministic. Use when isolating side effects, auditing package caps, or writing deterministic unit tests.",
+      "verified_blood_version": "v0.0.26",
+      "path": "skills/blood-effects-architecture",
+      "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-effects-architecture",
+      "tokens": 1251,
+      "sha256": "5ecb6aac5610377ab6d0cfc00f98ca0b928af46a6f92a49973b3761aaf35a5f6",
+      "sig_anchors": [
+        "std.sys.Fs",
+        "std.sys.MemFs",
+        "std.sys.Clock",
+        "std.sys.Stdio",
+        "std.tasks.Tasks"
+      ],
+      "examples": [
+        "examples/hexagonal-ledger"
+      ]
+    },
+    {
+      "name": "blood-migration",
+      "version": "0.1.0",
+      "description": "Migrate Blood projects deterministically across v0.0.x releases using std.sig/pkg.sig diffs and blood rewrite --to. Use when upgrading BLOOD_VERSION, fixing breaking API signatures, or reconciling package.blood caps after a compiler update.",
+      "verified_blood_version": "v0.0.26",
+      "path": "skills/blood-migration",
+      "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-migration",
+      "tokens": 1267,
+      "sha256": "d44079ed810071663687983718a3a90878a55b60526cf037ea78ca149c42191b",
+      "sig_anchors": [
+        "std.sys.Fs",
+        "std.sys.MemFs",
+        "std.num"
+      ],
+      "examples": [
+        "examples/api-upgrade-fixture"
+      ]
+    },
+    {
+      "name": "blood-verification",
+      "version": "0.1.0",
+      "description": "Verify Blood invariants with pkg/verify model checking, std.Tape property tests, where refinements, and requires/ensures contracts. Use when writing formal specs or guarding invariants.",
+      "verified_blood_version": "v0.0.26",
+      "path": "skills/blood-verification",
+      "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-verification",
+      "tokens": 1225,
+      "sha256": "c7df2b973aafca082d1bf4f59447a8ed76dfe46b60d9ccc63c9ca6c0368bf8d8",
+      "sig_anchors": [
+        "verify",
+        "std.Option",
+        "std.Vec"
+      ],
+      "examples": [
+        "examples/bounded-queue-verified"
+      ]
+    }
+  ]
+}
