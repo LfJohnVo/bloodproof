@@ -1,79 +1,88 @@
 ---
 name: blood-backend-api
-description: Build observable Blood HTTP and DB services using pkg/http, pkg/sql, pkg/pg, pkg/otel, and std.json. Use when designing typed APIs, repository layers, telemetry wrappers, or in-process tests.
+description: Build typed, observable Blood HTTP and SQL services with pkg/http, pkg/sql, pkg/pg, pkg/otel, and std.json. Use when designing APIs, repository layers, telemetry wrappers, or in-process tests.
 license: MIT
-compatibility: Requires Blood toolchain v0.0.26+ (blood check, blood lint, blood test) on x86-64.
+compatibility: Requires Blood toolchain v0.0.26+ (blood check, blood lint, blood test, blood pkg). CI verifies on Linux x86-64.
 allowed-tools: Read Glob Grep Bash
 metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/type-o
-  version: "0.1.0"
+  version: "0.2.0"
   verified-blood-version: "v0.0.26"
   token-budget: "1800"
-  sig-anchors: "http,sql,pg,otel,std.json,std.json.Cursor,std.SecureMap,std.sys.Clock"
-  examples: "examples/observable-order-api,examples/json-cursor-router"
+  sig-anchors: "http,http.Status,http.Call.Loopback,sql,sql.Db,sql.sqlite.Memory,pg,otel,std.Json,std.Log,std.Malformed,std.NotFound,std.Overflow,std.SecureMap,std.bytes.of_str,std.json,std.json.Cursor,std.sys.Clock,std.sys.Host,std.sys.IoError,std.sys.Random"
+  examples: "examples/orders-http-sqlite,examples/observable-order-api,examples/json-cursor-router"
 ---
 
 # Blood Backend API (`http`, `sql`, `pg`, `otel` & `std.json`)
 
-> Assumes baseline Blood syntax from `~/.blood/share/skill/SKILL.md`. Use this skill strictly for typed API contracts, repository service/layer separation, forwarding telemetry middleware, `std.json` encoding/cursors, and zero-daemon in-process testing.
+> Assumes baseline Blood syntax from the official skill (`~/.blood/default/share/skill/SKILL.md` or `blood guide language`). Use this skill strictly for typed API contracts, service/layer separation, forwarding telemetry, `std.json` cursors, and in-process testing.
 
 ## When to Use & Prerequisite
 
-- Structuring HTTP/DB services that cleanly swap `pkg/sql` / `pkg/pg` / `pkg/http` / `pkg/otel` production layers with fast in-memory test layers.
-- Deriving JSON serialization with `@derive(std.Json, Eq, Show)` and scanning untrusted payloads zero-copy via `std.json.Cursor`.
-- Wrapping repository services with forwarding middleware layers (`layer S.Observed: S needs { S, std.sys.Clock } { ... .. }`).
-- **Prerequisite:** Verify available packages and signatures locally with `blood pkg search http`, `blood map --sig 'std.json.*'`, or `~/.blood/share/skill/{std,pkg}.sig`.
+- Exposing a typed service over HTTP with `@derive(http.Api)` and testing it through its generated client.
+- Persisting through `sql.Db`, so SQLite, PostgreSQL, and in-memory databases stay interchangeable.
+- Wrapping services with forwarding layers, or scanning untrusted payloads zero-copy via `std.json.Cursor`.
+- **Prerequisite:** Find packages with `blood pkg search http`. Look up signatures with `blood map --sig 'std.json.*'` from inside a package, or in `~/.blood/default/share/skill/{std,pkg}.sig`.
 
 ## Core Rules
 
-1. **Separate repository contracts from drivers.** Define a `pub service OrderRepo` interface so production `sql`/`pg` adapters and test `OrderRepo.Memory` layers stay interchangeable.
-2. **Compose observability via forwarding layers.** Wrap `OrderRepo` using `layer OrderRepo.Observed: OrderRepo needs { OrderRepo, std.sys.Clock } { ... .. }` without modifying business logic.
-3. **Prefer `std.json.Cursor` for selective reads.** Use `@derive(std.Json, Eq, Show)` for typed DTOs and `std.json.Cursor.new(std.bytes.of_str(s))` for allocation-free field extraction.
-4. **Never interpolate untrusted inputs into SQL or headers.** Always bind parameters in `pkg/sql` / `pkg/pg` and validate IDs before routing.
-5. **Test handlers in-process without external daemons.** Exercise response builders and layered services directly inside `provide { std.sys.Clock.Test, Repo.Memory, Repo.Observed }`.
+1. **Separate contracts from drivers.** Define a `pub service`, then implement it in a layer that `needs { sql.Db }` and in an in-memory layer for tests.
+2. **Let `@derive(http.Api)` route.** It generates the app, a typed client, and the error mapping. Give your own error type an `impl http.Status`.
+3. **Bind SQL values with the `sql"..."` literal.** `sql"... WHERE id = $id"` sends `id` as a parameter; the same text in a plain string pastes it into the statement.
+4. **Compose observability via forwarding layers.** Add `layer S.Observed: S needs { S, std.sys.Clock } { ... .. }` instead of editing business logic.
+5. **Keep request data away from traps.** An overflow or a bad index exits the whole server process. Use `checked_add` and `v.get(i)?`.
+6. **Test in-process.** Provide `sql.sqlite.Memory`, `http.Call.Loopback`, and `std.sys.Clock.Test`: no ports, no daemons.
 
 ## Canonical Pattern
 
-Typed DTO with `@derive(std.Json, Eq, Show)`, repository service, and forwarding telemetry layer. See [examples/observable-order-api/order_api_tests.blood](examples/observable-order-api/order_api_tests.blood):
+A typed service, tested through its own client over in-memory SQLite. The SQL layer is in [examples/orders-http-sqlite/orders.blood](examples/orders-http-sqlite/orders.blood):
 
 ```blood
-@derive(std.Json, Eq, Show)
-pub struct Order { pub id: u64, pub customer: str, pub total_cents: u64 }
+@derive(http.Api)
+pub service Orders {
+    @http.get(path: "/orders/{id}")
+    fn get(id: i64) -> Order fails { std.NotFound, OrderError }
 
-pub layer OrderRepo.Observed: OrderRepo needs { OrderRepo, std.sys.Clock } {
-    fn find_by_id(id: u64) -> Option<Order> {
-        let _start = std.sys.Clock.now()
-        OrderRepo.find_by_id(id)
+    @http.post(path: "/orders", status: 201)
+    @http.body(draft)
+    fn place(draft: Order.Draft) -> Order fails { OrderError }
+}
+
+test "a placed order can be read back through the typed client" {
+    provide { std.sys.Clock.Test, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
+        create_schema()?
+        let api = Orders.Http.Client { base: "http://local" }
+        let placed = api.place(Order.Draft { customer: "ada", total_cents: 1990 })?
+        assert placed.total_cents == 1990
+        assert api.get(placed.id)? == placed
     }
-    ..
 }
 ```
 
 ## Agent Guardrails (Anti-Shortcuts)
 
-- **Never interpolate user input into SQL strings**—always bind parameters in `sql`/`pg`.
+- **Never build SQL from request data** with a plain string, `sql.frag`, or `sql.unsafe_raw`.
 - **Never use unseeded `Map` for untrusted request keys**; use `std.SecureMap` instead.
 - **Never require external Postgres or OTLP collector daemons** in unit tests; inject in-memory layers.
-- **Never swallow `std.json.Bad` errors** with blank defaults; return explicit `400 Bad Request` responses.
+- **Never swallow `std.json.Bad`** with blank defaults. Derived handlers answer `422`; hand-written parsers must return an explicit `4xx`.
+- **Never call Blood TLS or `sql.pg` production-ready.** Upstream labels their cryptography pre-alpha and unaudited.
 
 ## Verification Loop
 
 ```bash
-blood pkg search otel
-blood map --sig 'std.json.*'
-cd examples/observable-order-api && blood check && blood lint && blood test
+cd examples/orders-http-sqlite && blood pkg fetch
+blood map --sig 'http.Status'
+blood check && blood lint && blood test
 ```
-
-Inspect `package.blood` to ensure network and FFI flags stay minimal and explicit.
 
 ## Progressive Disclosure Index
 
 | File | Open When |
 | :--- | :--- |
-| [references/http-routing-and-derive.md](references/http-routing-and-derive.md) | Designing `pkg/http` routing and typed response builders |
-| [references/sql-pg-repository-pattern.md](references/sql-pg-repository-pattern.md) | Structuring `pkg/sql` / `pkg/pg` parameterized repositories |
-| [references/otel-instrumentation.md](references/otel-instrumentation.md) | Configuring `pkg/otel` / `otel.http` / `otel.grpc` telemetry layers |
-| [examples/observable-order-api/package.blood](examples/observable-order-api/package.blood) | Checking zero-daemon API example manifest |
-| [examples/observable-order-api/order_api_tests.blood](examples/observable-order-api/order_api_tests.blood) | Inspecting the full `@derive(std.Json)` + forwarding layer test suite |
-| [examples/json-cursor-router/cursor_router_tests.blood](examples/json-cursor-router/cursor_router_tests.blood) | Zero-copy `std.json.Cursor` request dispatcher & error mapping |
+| [references/http-routing-and-derive.md](references/http-routing-and-derive.md) | Deriving routes, mapping errors to statuses, avoiding traps |
+| [references/sql-pg-repository-pattern.md](references/sql-pg-repository-pattern.md) | Writing bound queries, migrations, and SQL test doubles |
+| [references/otel-instrumentation.md](references/otel-instrumentation.md) | Choosing between `otel`, `otel.http`, and `otel.grpc` |
+| [examples/orders-http-sqlite/package.blood](examples/orders-http-sqlite/package.blood) | Granting `http` and `sql.sqlite` exactly the capabilities they need |
+| [examples/observable-order-api/order_api_tests.blood](examples/observable-order-api/order_api_tests.blood) | Forwarding telemetry layer and `std.SecureMap` without packages |
+| [examples/json-cursor-router/cursor_router_tests.blood](examples/json-cursor-router/cursor_router_tests.blood) | Zero-copy `std.json.Cursor` dispatcher |

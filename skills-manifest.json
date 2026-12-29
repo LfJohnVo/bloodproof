@@ -8,24 +8,38 @@
   "skills": [
     {
       "name": "blood-backend-api",
-      "version": "0.1.0",
-      "description": "Build observable Blood HTTP and DB services using pkg/http, pkg/sql, pkg/pg, pkg/otel, and std.json. Use when designing typed APIs, repository layers, telemetry wrappers, or in-process tests.",
+      "version": "0.2.0",
+      "description": "Build typed, observable Blood HTTP and SQL services with pkg/http, pkg/sql, pkg/pg, pkg/otel, and std.json. Use when designing APIs, repository layers, telemetry wrappers, or in-process tests.",
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-backend-api",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-backend-api",
-      "tokens": 1329,
-      "sha256": "d6b98b005694d54e9814465b72c37d72336b80907c28a389ab978aea22806bf3",
+      "tokens": 1485,
+      "sha256": "ff51055cd5102a8d5fc72200241731a4c7224fb1ed69058e4b84c4f5eb789f6e",
       "sig_anchors": [
         "http",
+        "http.Status",
+        "http.Call.Loopback",
         "sql",
+        "sql.Db",
+        "sql.sqlite.Memory",
         "pg",
         "otel",
+        "std.Json",
+        "std.Log",
+        "std.Malformed",
+        "std.NotFound",
+        "std.Overflow",
+        "std.SecureMap",
+        "std.bytes.of_str",
         "std.json",
         "std.json.Cursor",
-        "std.SecureMap",
-        "std.sys.Clock"
+        "std.sys.Clock",
+        "std.sys.Host",
+        "std.sys.IoError",
+        "std.sys.Random"
       ],
       "examples": [
+        "examples/orders-http-sqlite",
         "examples/observable-order-api",
         "examples/json-cursor-router"
       ]

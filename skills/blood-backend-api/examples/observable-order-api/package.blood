@@ -1,3 +1,5 @@
 Package {
     name: "observable_order_api"
+    caps: [.Clock]
+    test_caps: [.Random]
 }

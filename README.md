@@ -12,7 +12,7 @@ Spec-driven, CI-verified [Agent Skills](https://agentskills.io/) for the **Blood
 <!-- BLOOD_COMPAT_MATRIX:START -->
 | Skill | Status | Verified Blood | `.blood` Examples | `SKILL.md` Budget | `.sig` Anchors |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1329 / 1800 tok | 8 |
+| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.26` | 3 | 1485 / 1800 tok | 21 |
 | [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1334 / 1800 tok | 9 |
 | [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1338 / 1800 tok | 7 |
 | [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1285 / 1800 tok | 4 |

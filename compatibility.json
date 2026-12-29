@@ -9,10 +9,10 @@
     "blood-backend-api": {
       "status": "pass",
       "verified_version": "v0.0.26",
-      "examples": 2,
-      "tokens": 1329,
+      "examples": 3,
+      "tokens": 1485,
       "token_budget": 1800,
-      "sig_anchors": 8
+      "sig_anchors": 21
     },
     "blood-effects-architecture": {
       "status": "pass",
