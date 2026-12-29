@@ -65,12 +65,16 @@ PY
   rm -f "$LOG_FILE"
 done
 
-python3 - "$BLOOD_VER" "$TMP_NDJSON" "$RESULTS_PATH" <<'PY'
-import json, sys
+python3 - "$BLOOD_VER" "$TMP_NDJSON" "$RESULTS_PATH" "${BLOOD_SIG_DIR:-$HOME/.blood/share/skill}" <<'PY'
+import hashlib, json, sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-blood_ver, ndjson_path, out_path = sys.argv[1:4]
+def sha256_or_empty(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else ""
+
+blood_ver, ndjson_path, out_path, sig_dir_str = sys.argv[1:5]
+sig_dir = Path(sig_dir_str)
 entries = [json.loads(line) for line in Path(ndjson_path).read_text(encoding="utf-8").splitlines() if line.strip()]
 by_skill = {}
 for e in entries:
@@ -83,6 +87,8 @@ for e in entries:
 payload = {
     "blood_version_output": blood_ver,
     "generated_at_utc": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+    "std_sig_sha256": sha256_or_empty(sig_dir / "std.sig"),
+    "pkg_sig_sha256": sha256_or_empty(sig_dir / "pkg.sig"),
     "overall_status": "pass" if all(e["status"] == "pass" for e in entries) else "fail",
     "examples": entries,
     "skills": by_skill,

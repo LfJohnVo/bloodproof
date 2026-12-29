@@ -73,8 +73,8 @@ def build_artifacts(
     if existing_compat.get("verified_blood_version") != blood_version or results_path is not None:
         verified_at = now_utc
 
-    std_sig_sha = str(existing_compat.get("std_sig_sha256", "pending-ci-run"))
-    pkg_sig_sha = str(existing_compat.get("pkg_sig_sha256", "pending-ci-run"))
+    std_sig_sha = str(results_data.get("std_sig_sha256") or existing_compat.get("std_sig_sha256", "pending-ci-run"))
+    pkg_sig_sha = str(results_data.get("pkg_sig_sha256") or existing_compat.get("pkg_sig_sha256", "pending-ci-run"))
     if sig_dir:
         if (sig_dir / "std.sig").is_file():
             std_sig_sha = sha256_file(sig_dir / "std.sig")
@@ -96,8 +96,14 @@ def build_artifacts(
         examples = [e.strip() for e in str(meta.get("examples", "")).split(",") if e.strip()]
         anchors = [a.strip() for a in str(meta.get("sig-anchors", "")).split(",") if a.strip()]
 
+        existing_skill = existing_compat.get("skills", {}).get(name, {})
         res_skill = results_data.get("skills", {}).get(name, {})
-        status = str(res_skill.get("status", "verified-baseline"))
+        if res_skill:
+            status = str(res_skill.get("status", "verified-baseline"))
+        elif existing_compat.get("verified_blood_version") == blood_version and existing_skill.get("status") == "pass":
+            status = "pass"
+        else:
+            status = "verified-baseline"
         if status == "fail":
             overall_pass = False
 

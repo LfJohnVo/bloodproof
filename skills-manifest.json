@@ -14,7 +14,7 @@
       "path": "skills/blood-backend-api",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-backend-api",
       "tokens": 1263,
-      "sha256": "ab539c11c3dfe45815c39a469ff744f9aa8c23e56d0c51aaa11b5132e10b98aa",
+      "sha256": "5fa98102f4456eb1274a987c5f52cf91659a45b8b256a9a38fb6900380f170ff",
       "sig_anchors": [
         "http",
         "sql",
