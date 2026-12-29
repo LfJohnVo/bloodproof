@@ -42,7 +42,7 @@ These are the five situations most likely to hurt a real user that the specs did
 
 ## Block C — Drift watch and supply chain
 
-- [x] `T08` Split the drift workflow into `verify`, which is read-only, and `report`, which can write. Check: four cases rehearsed on GitHub, with `gh` and `git push` replaced by stubs: everything passes, an example fails, the release can't be installed, and an example never ends.
+- [x] `T08` Split the drift workflow into `verify`, which is read-only, and `report`, which can write. Check: six cases rehearsed on GitHub, with `gh` and `git push` replaced by stubs: everything passes, an example fails, the release can't be installed, the installer never ends, an example never ends, and the job stops before it writes any file.
 - [x] `T09` Make `install-blood-ci.sh` stop on a missing or wrong checksum and on a missing signature file.
 - [x] `T10` Give every CI job a time limit, allow manual runs, and cancel superseded runs only on pull requests.
 
@@ -62,7 +62,7 @@ Owner: John Vo. Due: 2027-01-05.
 - [ ] `T17` Run `npx skills add LfJohnVo/type-o` in an empty folder, and the PowerShell and shell commands on their own systems. Done when all four skills are in place each time.
 - [ ] `T18` In the repository settings, turn on private vulnerability reporting, require a pull request and passing checks on `main`, and upload `.github/social-preview.png` as the social preview. Done when someone without write access can open the private report form.
 - [ ] `T19` Follow the first real drift run, on the next Blood release. Done when its pull request or issue exists and matches the workflow log.
-- [ ] `T20` Check the listings on blood.so and skills.sh. Since 2026-12-29 blood.so shows the project as a source listing, which search engines don't index, because it read the README of `v1.0.1`. Then propose the project to the maintained awesome lists for Blood, following each list's rules and saying who maintains it. Done when blood.so shows it as an automatic listing.
+- [ ] `T20` Check the listings on blood.so and skills.sh. Since 2026-12-29 blood.so shows the project as a source listing, which search engines don't index. It read the repository at `v1.0.1` and checks it again by itself. Then propose the project to the maintained awesome lists for Blood, following each list's rules and saying who maintains it. Done when blood.so shows it as an automatic listing.
 
 ## Block F — First 30 days
 
