@@ -2,15 +2,27 @@
 set -euo pipefail
 
 # Execute `blood check`, `blood lint`, and `blood test` across every example package
-# declared in skills/*/SKILL.md metadata.examples.
-# Usage: bash scripts/run-blood-examples.sh [--results verification-results.json]
+# declared in skills/*/SKILL.md metadata.examples. Examples with a package.lock fetch
+# their locked packages first, so the checks and tests themselves run offline.
+# Usage: bash scripts/run-blood-examples.sh [--results verification-results.json] [--update-locks]
+#   --update-locks  Re-resolve each package.lock for the installed Blood version first.
+#                   A lock written by another Blood version does not compile.
 
 RESULTS_PATH="verification-results.json"
+UPDATE_LOCKS="false"
 while [ "$#" -gt 0 ]; do
   case "$1" in
     --results)
+      if [ "$#" -lt 2 ]; then
+        echo "ERROR: --results needs a file path." >&2
+        exit 2
+      fi
       RESULTS_PATH="$2"
       shift 2
+      ;;
+    --update-locks)
+      UPDATE_LOCKS="true"
+      shift
       ;;
     *)
       echo "Unknown argument: $1" >&2
@@ -53,6 +65,25 @@ print("\n".join(entries))
 PY
 )"
 
+# Official installs keep std.sig and pkg.sig under the active toolchain; the CI installer
+# unpacks the release archive straight into ~/.blood.
+SIG_DIR="${BLOOD_SIG_DIR:-$HOME/.blood/default/share/skill}"
+if [ -z "${BLOOD_SIG_DIR:-}" ] && [ ! -d "$SIG_DIR" ]; then
+  SIG_DIR="$HOME/.blood/share/skill"
+fi
+
+# Runs in a subshell. `set -e` is off inside an `if !` condition, so every step reports itself.
+verify_example() {
+  cd "$1" || return 1
+  if [ -f package.lock ]; then
+    if [ "$UPDATE_LOCKS" = "true" ]; then
+      blood pkg update || return 1
+    fi
+    blood pkg fetch || return 1
+  fi
+  blood check && blood lint && blood test
+}
+
 BLOOD_VER="$(blood --version | head -n1)"
 TMP_NDJSON="$(mktemp)"
 trap 'rm -f "$TMP_NDJSON"' EXIT
@@ -68,7 +99,7 @@ while IFS=$'\t' read -r SKILL_NAME EX_DIR; do
   LOG_FILE="$(mktemp)"
 
   echo "==> Verifying ${SKILL_NAME}/${EX_NAME}"
-  if ! (cd "$EX_DIR" && blood check && blood lint && blood test) >"$LOG_FILE" 2>&1; then
+  if ! (verify_example "$EX_DIR") >"$LOG_FILE" 2>&1; then
     STATUS="fail"
     OVERALL_RC=1
   fi
@@ -98,7 +129,7 @@ if [ "$COUNT" -eq 0 ]; then
   exit 1
 fi
 
-python3 - "$BLOOD_VER" "$TMP_NDJSON" "$RESULTS_PATH" "${BLOOD_SIG_DIR:-$HOME/.blood/share/skill}" <<'PY'
+python3 - "$BLOOD_VER" "$TMP_NDJSON" "$RESULTS_PATH" "$SIG_DIR" <<'PY'
 import hashlib, json, sys
 from datetime import datetime, timezone
 from pathlib import Path
