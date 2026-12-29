@@ -56,17 +56,16 @@ fi
 
 dest_for_client() {
   case "$1" in
-    antigravity) echo "${TARGET_ROOT}/.gemini/antigravity/skills" ;;
     claude) echo "${TARGET_ROOT}/.claude/skills" ;;
     opencode) echo "${TARGET_ROOT}/.opencode/skills" ;;
     cursor) echo "${TARGET_ROOT}/.cursor/skills" ;;
-    codex) echo "${TARGET_ROOT}/.agents/skills" ;;
+    antigravity|codex) echo "${TARGET_ROOT}/.agents/skills" ;;
     *) echo "ERROR: Unsupported client '$1'." >&2; exit 2 ;;
   esac
 }
 
 if [ "$CLIENT" = "all" ]; then
-  CLIENTS=(antigravity claude opencode cursor codex)
+  CLIENTS=(claude opencode cursor codex) # codex shares its folder with antigravity
 else
   CLIENTS=("$CLIENT")
 fi

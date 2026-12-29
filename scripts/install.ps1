@@ -16,13 +16,12 @@ param(
 
 $ErrorActionPreference = "Stop"
 $RepoUrl = "https://github.com/LfJohnVo/type-o"
-$ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $TempDir = $null
 
 function Get-ClientDest {
     param([string]$ClientName, [string]$BaseTarget)
     switch ($ClientName) {
-        "antigravity" { return Join-Path $BaseTarget ".gemini\antigravity\skills" }
+        "antigravity" { return Join-Path $BaseTarget ".agents\skills" }
         "claude"      { return Join-Path $BaseTarget ".claude\skills" }
         "opencode"    { return Join-Path $BaseTarget ".opencode\skills" }
         "cursor"      { return Join-Path $BaseTarget ".cursor\skills" }
@@ -31,9 +30,23 @@ function Get-ClientDest {
     }
 }
 
+function Invoke-WithRetry {
+    # Windows refuses to move or delete a folder while an antivirus scans the files just copied into it.
+    param([scriptblock]$Action)
+    for ($Attempt = 1; $true; $Attempt++) {
+        try { return & $Action }
+        catch { if ($Attempt -eq 40) { throw } }
+        Start-Sleep -Milliseconds 250
+    }
+}
+
 try {
     if ($Local) {
-        $SourceSkills = Join-Path (Split-Path -Parent $ScriptDir) "skills"
+        # Empty when the script runs as a script block, straight from the download.
+        if (-not $PSScriptRoot) {
+            throw "-Local needs install.ps1 on disk, inside a copy of the repository."
+        }
+        $SourceSkills = Join-Path (Split-Path -Parent $PSScriptRoot) "skills"
     }
     else {
         $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("type-o-" + [Guid]::NewGuid().ToString("N"))
@@ -47,7 +60,9 @@ try {
         }
         Write-Host "Downloading $DownloadUrl ..."
         Invoke-WebRequest -Uri $DownloadUrl -OutFile $ZipPath -UseBasicParsing
-        Expand-Archive -Path $ZipPath -DestinationPath $TempDir -Force
+        # Not Expand-Archive: it lives in a script module, which the default execution policy can refuse to load.
+        Add-Type -AssemblyName System.IO.Compression.FileSystem
+        [System.IO.Compression.ZipFile]::ExtractToDirectory($ZipPath, $TempDir)
         $SkillsMatch = Get-ChildItem -Path $TempDir -Recurse -Directory -Filter "skills" | Select-Object -First 1
         if (-not $SkillsMatch) {
             throw "Could not locate skills/ directory inside archive."
@@ -60,7 +75,7 @@ try {
     }
 
     if ($Client -eq "all") {
-        $Clients = @("antigravity", "claude", "opencode", "cursor", "codex")
+        $Clients = @("claude", "opencode", "cursor", "codex") # codex shares its folder with antigravity
     }
     else {
         $Clients = @($Client)
@@ -89,24 +104,24 @@ try {
                 Copy-Item -LiteralPath $sd.FullName -Destination $StageSkill -Recurse -Force
                 $HadPrevious = Test-Path -LiteralPath $DestSkill
                 if ($HadPrevious) {
-                    Rename-Item -LiteralPath $DestSkill -NewName (Split-Path -Leaf $BackupSkill)
+                    Invoke-WithRetry { Rename-Item -LiteralPath $DestSkill -NewName (Split-Path -Leaf $BackupSkill) }
                 }
                 try {
-                    Rename-Item -LiteralPath $StageSkill -NewName $sd.Name
+                    Invoke-WithRetry { Rename-Item -LiteralPath $StageSkill -NewName $sd.Name }
                 }
                 catch {
                     if ($HadPrevious -and (Test-Path -LiteralPath $BackupSkill)) {
-                        Rename-Item -LiteralPath $BackupSkill -NewName $sd.Name
+                        Invoke-WithRetry { Rename-Item -LiteralPath $BackupSkill -NewName $sd.Name }
                     }
                     throw
                 }
                 if (Test-Path -LiteralPath $BackupSkill) {
-                    Remove-Item -LiteralPath $BackupSkill -Recurse -Force
+                    Invoke-WithRetry { Remove-Item -LiteralPath $BackupSkill -Recurse -Force }
                 }
             }
             finally {
                 if (Test-Path -LiteralPath $StageSkill) {
-                    Remove-Item -LiteralPath $StageSkill -Recurse -Force
+                    Invoke-WithRetry { Remove-Item -LiteralPath $StageSkill -Recurse -Force }
                 }
             }
             Write-Host "Installed $($sd.Name) -> $DestSkill"
@@ -115,6 +130,6 @@ try {
 }
 finally {
     if ($TempDir -and (Test-Path -LiteralPath $TempDir)) {
-        Remove-Item -LiteralPath $TempDir -Recurse -Force
+        Invoke-WithRetry { Remove-Item -LiteralPath $TempDir -Recurse -Force }
     }
 }

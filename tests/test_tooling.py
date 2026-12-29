@@ -13,11 +13,13 @@ import sys
 import tarfile
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 SCRIPTS_DIR = ROOT / "scripts"
 README = (ROOT / "README.md").read_text(encoding="utf-8")
+POWERSHELL = shutil.which("powershell") or shutil.which("pwsh")
 
 
 def load_module(name: str, path: Path):
@@ -629,6 +631,10 @@ class ShellScriptTests(unittest.TestCase):
         self.assertEqual(self.run_script(root, script, "prev", "next")[0], 1)
 
 
+def files_under(folder: Path) -> dict[str, bytes]:
+    return {path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+
 class ReleaseTests(unittest.TestCase):
     def test_documented_version_matches_the_last_release(self) -> None:
         released = json.loads((ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))["."]
@@ -638,6 +644,95 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(versions, {(), (released,)})
         citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
         self.assertIn(f"\nversion: {released} # x-release-please-version\n", citation)
+
+
+class InstallerTests(unittest.TestCase):
+    """Both installers leave an exact copy of every skill in the folders the README lists, and nothing else."""
+
+    def setUp(self) -> None:
+        self.folders = dict(re.findall(r"^\| `(\w+)` \| `(\S+)/<skill-name>/` \|$", README, re.MULTILINE))
+        self.assertEqual(set(self.folders), {"antigravity", "claude", "codex", "cursor", "opencode"})
+        tmp = tempfile.TemporaryDirectory(prefix="type-o with spaces ")
+        self.addCleanup(tmp.cleanup)
+        self.tmp = Path(tmp.name)
+
+    def project(self, name: str) -> Path:
+        folder = self.tmp / name
+        folder.mkdir()
+        return folder
+
+    def check(self, project: Path, client: str = "all", skill: str = "") -> None:
+        folders = set(self.folders.values()) if client == "all" else {self.folders[client]}
+        skills = {name: data for name, data in files_under(ROOT / "skills").items() if name.startswith(skill)}
+        self.assertEqual(files_under(project), {f"{to}/{name}": data for to in folders for name, data in skills.items()})
+
+    def check_local_installs(self, dash: str, *installer: str) -> None:
+        def install(target: Path, **options: str) -> None:
+            args = [part for name, value in options.items() for part in (f"{dash}{name}", value)]
+            subprocess.run([*installer, f"{dash}local", f"{dash}target", str(target), *args], check=True, stdout=subprocess.DEVNULL)
+
+        for client in self.folders:
+            with self.subTest(client=client):
+                project = self.project(client)
+                install(project, client=client, skill="blood-migration")
+                self.check(project, client, "blood-migration/")
+        project = self.project("all")
+        install(project)
+        (project / self.folders["claude"] / "blood-migration" / "left-over.md").touch()
+        install(project, skill="blood-migration")
+        self.check(project)
+
+    @unittest.skipIf(os.name == "nt", "install.sh runs on Linux, in CI")
+    def test_shell_installer_fills_the_folder_each_client_reads(self) -> None:
+        self.check_local_installs("--", "bash", str(SCRIPTS_DIR / "install.sh"))
+
+    @unittest.skipUnless(POWERSHELL, "needs PowerShell")
+    def test_powershell_installer_fills_the_folder_each_client_reads(self) -> None:
+        options = ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File"]
+        self.check_local_installs("-", POWERSHELL, *options, str(SCRIPTS_DIR / "install.ps1"))
+
+    @unittest.skipIf(os.name == "nt", "install.sh runs on Linux, in CI")
+    def test_readme_shell_commands_install_every_skill(self) -> None:
+        archive = self.tmp / "skills.tar.gz"
+        with tarfile.open(archive, "w:gz") as bundle:
+            bundle.add(ROOT / "skills", arcname="type-o-main/skills")
+        curl = self.tmp / "bin" / "curl"
+        curl.parent.mkdir()
+        curl.write_text('#!/bin/sh\ncase "$2" in *.sh) cat "$TEST_INSTALLER" ;; *.tar.gz) cp "$TEST_ARCHIVE" "$4" ;; *) exit 22 ;; esac\n')
+        curl.chmod(0o755)
+        env = {**os.environ, "PATH": f"{curl.parent}:{os.environ['PATH']}", "TEST_ARCHIVE": str(archive)}
+        env["TEST_INSTALLER"] = str(SCRIPTS_DIR / "install.sh")
+        commands = re.findall(r"^curl (?:.*\|\n)?.*$", README, re.MULTILINE)
+        self.assertEqual(len(commands), 2)
+        for number, command in enumerate(commands):
+            with self.subTest(command=command):
+                project = self.project(f"project {number}")
+                subprocess.run(["bash", "-c", command], check=True, stdout=subprocess.DEVNULL, cwd=project, env=env)
+                self.check(project)
+
+    @unittest.skipUnless(POWERSHELL, "needs PowerShell")
+    def test_readme_powershell_command_installs_every_skill_under_the_default_policy(self) -> None:
+        archive = self.tmp / "skills.zip"
+        with zipfile.ZipFile(archive, "w") as bundle:
+            for name, data in files_under(ROOT / "skills").items():
+                bundle.writestr(f"type-o-main/skills/{name}", data)
+        project = self.project("project")
+        (command,) = re.findall(r"^& .*install\.ps1.*$", README, re.MULTILINE)
+        script = f"""
+            function Invoke-RestMethod($Uri) {{ Get-Content -Raw -LiteralPath $env:TEST_INSTALLER }}
+            function Invoke-WebRequest($Uri, $OutFile, [switch]$UseBasicParsing) {{ Copy-Item $env:TEST_ARCHIVE $OutFile }}
+            # An antivirus that is still scanning the copied files blocks the first renames.
+            function Rename-Item {{
+                if (++$global:Renames -lt 3) {{ throw 'Access denied' }}
+                Microsoft.PowerShell.Management\\Rename-Item @args
+            }}
+            {command}
+        """
+        env = {**os.environ, "TEST_ARCHIVE": str(archive), "TEST_INSTALLER": str(SCRIPTS_DIR / "install.ps1")}
+        # Restricted is the default on Windows desktops: it refuses to run script files.
+        options = ["-NoProfile", "-ExecutionPolicy", "Restricted", "-Command", script]
+        subprocess.run([POWERSHELL, *options], check=True, stdout=subprocess.DEVNULL, cwd=project, env=env)
+        self.check(project)
 
 
 class DriftIntegrationTests(unittest.TestCase):
