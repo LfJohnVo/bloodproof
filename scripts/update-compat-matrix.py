@@ -57,20 +57,25 @@ def load_existing_json(path: Path) -> dict[str, Any]:
     return json.loads(path.read_text(encoding="utf-8"))
 
 
+def load_results(path: Path) -> dict[str, Any]:
+    results = json.loads(path.read_text(encoding="utf-8"))
+    skills = results.get("skills") if isinstance(results, dict) else None
+    if not isinstance(skills, dict) or not all(isinstance(info, dict) for info in skills.values()):
+        raise ValueError(f"{path} doesn't list a result for each skill.")
+    return results
+
+
 def build_artifacts(
     blood_version: str,
-    results_path: Path | None,
+    results: dict[str, Any] | None,
     sig_dir: Path | None,
     touch_timestamp: bool,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
-    results_data: dict[str, Any] = {}
-    if results_path:
-        results_data = json.loads(results_path.read_text(encoding="utf-8"))
-
+    results_data = results or {}
     existing_compat = load_existing_json(COMPAT_PATH)
     now_utc = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     verified_at = now_utc if (touch_timestamp or not existing_compat.get("verified_at_utc")) else str(existing_compat["verified_at_utc"])
-    if existing_compat.get("verified_blood_version") != blood_version or results_path is not None:
+    if existing_compat.get("verified_blood_version") != blood_version or results is not None:
         verified_at = now_utc
 
     std_sig_sha = str(results_data.get("std_sig_sha256") or existing_compat.get("std_sig_sha256", "pending-ci-run"))
@@ -231,13 +236,15 @@ def main() -> int:
     parser.add_argument("--touch-timestamp", action="store_true", help="Force updating verified_at_utc.")
     args = parser.parse_args()
 
+    # Before the bump, so that results nobody can read leave every file as it was.
+    results = load_results(args.results) if args.results else None
     old_version = BLOOD_VERSION_PATH.read_text(encoding="utf-8").strip()
     if args.bump_blood_version and not args.check:
         bump_blood_version(old_version, args.bump_blood_version)
 
     blood_version = BLOOD_VERSION_PATH.read_text(encoding="utf-8").strip()
     compat, badge, manifest, matrix_block = build_artifacts(
-        blood_version, args.results, args.sig_dir, args.touch_timestamp
+        blood_version, results, args.sig_dir, args.touch_timestamp
     )
 
     expected_compat = json.dumps(compat, indent=2) + "\n"
