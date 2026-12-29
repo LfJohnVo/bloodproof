@@ -55,7 +55,7 @@ def skill_impact(
         if not _VS_MOD.symbol_exists(symbol, next_sigs):
             hits[symbol] = "removed" if _VS_MOD.symbol_exists(symbol, prev_sigs) else "missing"
         hits.update({name: change for name, change in changed.items() if reaches(name, symbol, prev_sigs)})
-    return [
+    impact = [
         {
             "symbol": name,
             "change": hits[name],
@@ -64,6 +64,8 @@ def skill_impact(
         }
         for name in sorted(hits)
     ]
+    # One removed namespace can have more members than the Markdown report has room for, so it goes last.
+    return sorted(impact, key=lambda hit: hit["before"].count("\n"))
 
 
 def compute_diff(

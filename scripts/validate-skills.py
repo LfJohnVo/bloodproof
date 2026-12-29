@@ -44,10 +44,15 @@ KNOWN_WRONG = (
 # A fence closes with the same character, at least as many times, and nothing after it. Markdown
 # runs a block that never closes to the end of the file.
 BLOOD_FENCE_RE = re.compile(
-    r"^[ \t]*(?P<fence>(?P<mark>[`~])(?P=mark){2,})[ \t]*blood\b[^\n]*\n"
+    r"^[ \t]*(?P<fence>(?P<tick>`{3,})|~{3,})[ \t]*blood(?![\w-])(?(tick)[^`\n]*|[^\n]*)\n"
     r"(?P<code>.*?)"
-    r"(?:^[ \t]*(?P=fence)(?P=mark)*[ \t]*$|\Z)",
+    r"(?:^[ \t]*(?P=fence)(?(tick)`*|~*)[ \t]*$|\Z)",
     re.DOTALL | re.MULTILINE | re.IGNORECASE,
+)
+# BLOOD_FENCE_RE can't read a block whose fence follows a quote or list marker.
+MARKED_FENCE_RE = re.compile(
+    r"^[ \t]*(?:(?:>|[-*+]|\d+[.)])[ \t]*)+(?:`{3,}|~{3,})[ \t]*blood(?![\w-])[^`\n]*$",
+    re.MULTILINE | re.IGNORECASE,
 )
 
 SIG_FILES = ("std.sig", "pkg.sig")
@@ -221,6 +226,8 @@ def check_blood_snippets(md_path: Path, text: str, example_dirs: list[Path], err
         for ex_dir in example_dirs
         for source in sorted(ex_dir.rglob("*.blood"))
     ]
+    for fence in MARKED_FENCE_RE.findall(text):
+        errors.append(f"{display_path(md_path)}: start this Blood fence on a line of its own, not in a quote: {fence.strip()}")
     for block in BLOOD_FENCE_RE.finditer(text):
         parts = re.split(r"\n{2,}", strip_indentation(block["code"]).strip("\n"))
         excerpt = ".*".join(f"^{re.escape(part)}$" for part in parts)

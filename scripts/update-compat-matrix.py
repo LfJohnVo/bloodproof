@@ -64,7 +64,7 @@ def build_artifacts(
     touch_timestamp: bool,
 ) -> tuple[dict[str, Any], dict[str, Any], dict[str, Any], str]:
     results_data: dict[str, Any] = {}
-    if results_path and results_path.is_file():
+    if results_path:
         results_data = json.loads(results_path.read_text(encoding="utf-8"))
 
     existing_compat = load_existing_json(COMPAT_PATH)

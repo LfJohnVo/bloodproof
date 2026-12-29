@@ -68,7 +68,7 @@ Every standard-library or first-party package symbol taught by a skill MUST be d
 
 Blood code shown to an agent MUST be code that CI compiles.
 
-- Every `blood` code block in a `SKILL.md` or `references/*.md`, whatever fence it uses, MUST be an excerpt of one `.blood` file in one of that skill's `metadata.examples`. Blocks in `README.md` MUST be an excerpt of any published example.
+- Every `blood` code block in a `SKILL.md` or `references/*.md`, whatever fence it uses, MUST be an excerpt of one `.blood` file in one of that skill's `metadata.examples`. Blocks in `README.md` MUST be an excerpt of any published example. The fence MUST start on a line of its own, outside quotes and list markers, where the validator can read it.
 - A block MAY change indentation and MAY skip code at a blank line. It MUST keep the line breaks, the text, and the order of its source. Syntax that no example can hold, such as a `Migration` file, MUST use a ` ```text ` block.
 - Skills MUST NOT repeat a claim listed in `KNOWN_WRONG` in `scripts/validate-skills.py`, such as the `verify "..."` item, which Blood does not have.
 

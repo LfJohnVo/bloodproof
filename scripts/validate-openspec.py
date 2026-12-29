@@ -140,7 +140,7 @@ def toolchain_jobs_with_write(text: str) -> list[str]:
     return [
         job.partition(":")[0]
         for job in jobs
-        if "install-blood-ci.sh" in job and re.search(r""":\s*["']?write\b""", job)
+        if "install-blood-ci.sh" in job and re.search(r""":\s*(["']?)write\1\s*(?:[,}#]|$)""", job, re.MULTILINE)
     ]
 
 

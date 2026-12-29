@@ -173,6 +173,14 @@ class ValidateSkillsTests(unittest.TestCase):
         ):
             with self.subTest(block=block):
                 self.assertIn("assert total == 3", skill_errors(body=block))
+        for hidden in ("> ```blood\n> assert total == 3\n> ```\n", "- ~~~ Blood\n  assert total == 3\n  ~~~\n", "1. > ```blood\n"):
+            with self.subTest(hidden=hidden):
+                self.assertIn("on a line of its own", skill_errors(body=hidden))
+
+    def test_only_a_blood_fence_starts_a_blood_snippet(self) -> None:
+        for text in ("```blood check``` compiles it.\n", "```blood-lock\nLock {}\n```\n", "- `blood test`\n", "> Run `blood`.\n"):
+            with self.subTest(text=text):
+                self.assertEqual(skill_errors(body=text), "")
 
     def test_blood_snippet_keeps_the_text_order_and_file_of_its_example(self) -> None:
         files = {
@@ -364,6 +372,13 @@ class SigDiffTests(unittest.TestCase):
         self.assertEqual((gone["symbol"], gone["change"], gone["after"]), ("otel", "removed", ""))
         self.assertEqual(gone["before"], "extern service otel.ExitHook")
 
+    def test_large_removed_namespace_does_not_hide_the_symbols_a_skill_names(self) -> None:
+        prev = {f"http.{name}": f"fn http.{name}() -> ()" for name in ("serve", *(f"m{number}" for number in range(500)))}
+        hits = sd.skill_impact(["http", "http.serve", "json.nope"], dict.fromkeys(prev, "removed"), prev, {})
+        md = sd.render_markdown({**drift({}), "impacted_skills": {"web": hits}})
+        self.assertIn("- fn http.serve() -> ()\n", md)
+        self.assertIn("- json.nope (missing)\n", md)
+
     def test_symbol_absent_from_both_releases_is_reported_as_missing(self) -> None:
         (hit,) = drift({"files": ["std.sys.Nope"]})["impacted_skills"]["files"]
         self.assertEqual((hit["symbol"], hit["change"]), ("std.sys.Nope", "missing"))
@@ -465,6 +480,10 @@ class CompatMatrixTests(unittest.TestCase):
             self.assertEqual(compat["skills"]["blood-migration"]["status"], "fail")
             self.assertEqual(badge["color"], "red")
 
+    def test_missing_results_file_is_an_error(self) -> None:
+        with self.assertRaises(FileNotFoundError):
+            ucm.build_artifacts("v0.0.27", ROOT / "no-such-results.json", None, touch_timestamp=False)
+
     def test_inject_readme_matrix_requires_markers(self) -> None:
         with self.assertRaises(ValueError):
             ucm.inject_readme_matrix("# Missing markers\n", "matrix")
@@ -524,6 +543,7 @@ class ValidateOpenSpecTests(unittest.TestCase):
             "      contents: read\n"
             "    steps:\n"
             '      - run: bash scripts/install-blood-ci.sh "$VER" "$HOME/.blood"\n'
+            '      - name: "write results"\n'
             "  report:\n"
             "    permissions:\n"
             "      contents: write\n"
@@ -531,7 +551,7 @@ class ValidateOpenSpecTests(unittest.TestCase):
             "      - run: gh pr create\n"
         )
         self.assertEqual(vo.toolchain_jobs_with_write(workflow), [])
-        for granted in ("issues: write", 'issues: "write"', "issues: 'write' # labels"):
+        for granted in ("issues: write", 'issues: "write"', "issues: 'write' # labels", "{ issues: write, actions: read }"):
             for jobs in ("jobs:\n", "jobs: # two jobs\n"):
                 with self.subTest(granted=granted, jobs=jobs):
                     unsafe = workflow.replace("contents: read", granted).replace("jobs:\n", jobs)
