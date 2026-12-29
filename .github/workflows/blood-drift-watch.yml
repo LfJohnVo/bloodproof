@@ -161,6 +161,7 @@ jobs:
       DRIFT_DIR: ${{ github.workspace }}/../drift
       # Other people can use the `blood-drift` label, and a fork can have a branch named like ours.
       OWN_ISSUE: '[.[] | select(.author.login == "app/github-actions")][0].number // empty'
+      OWN_TITLE: '[.[] | select(.author.login == "app/github-actions")][0].title // empty'
       OWN_PR: '[.[] | select(.isCrossRepository | not)][0].number // empty'
     steps:
       - name: Checkout repository
@@ -228,15 +229,17 @@ jobs:
           STATUS: ${{ needs.verify.outputs.status }}
         run: |
           BRANCH="chore/blood-drift-${NEXT_VER}"
+          BROKEN="[blood-drift] Breaking drift detected on Blood ${NEXT_VER}"
           # STATUS is empty when `verify` could not finish every check.
           if [ "$STATUS" = "fail" ]; then
-            TITLE="[blood-drift] Breaking drift detected on Blood ${NEXT_VER}"
+            TITLE="$BROKEN"
             LABELS="blood-drift,breaking-change"
             BREAKING="--add-label"
           else
-            # A run that got a result pushed a branch for this version. Keep what it reported.
+            # Keep what a finished run reported for this version. It pushed a branch, or at least wrote the issue.
             EARLIER="$(git ls-remote --heads origin "refs/heads/chore/blood-*-${NEXT_VER}")"
-            if [ -n "$EARLIER" ]; then
+            REPORTED="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json title,author --jq "$OWN_TITLE")"
+            if [ -n "$EARLIER" ] || [ "$REPORTED" = "$BROKEN" ]; then
               echo "This run could not verify Blood ${NEXT_VER}. The result of an earlier run still stands." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi

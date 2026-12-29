@@ -2,13 +2,15 @@
 
 `blood rewrite` applies mechanical API renames and module moves with knowledge of Blood names and types. Migrations (`--to` and rule files) exist since `v0.0.24`; `v0.0.23` only had the syntax passes. It runs on Linux and macOS only: on Windows it exits with status 2, so migrate in WSL or a container.
 
-## Official Upgrade Order
+## Upgrade Order
 
-1. `blood toolchain install X.Y.Z`, then `blood toolchain use X.Y.Z` to pin the project.
+1. `blood toolchain install X.Y.Z`. Don't switch to it yet.
 2. Read `UPGRADE.md` and `api-diff.txt` in `~/.blood/toolchains/vX.Y.Z/share/migrations/`.
-3. `blood pkg update`. Blood's own packages lock to the compiler's tag, and a stale lock fails every later step.
-4. `blood rewrite --to X.Y.Z --from A.B.C` previews the bundled rules. `--apply` refuses a dirty Git tree, and steps 1 and 3 have just changed `package.blood` and `package.lock`. Check that `git status` lists nothing else, then repeat with `--apply --allow-dirty`.
-5. `blood lint --fix --dry-run`, then `blood check`, `blood lint`, and `blood test`.
+3. Only if you need a `.Replace` rule of your own: run it now, on the old toolchain, the old lock, and a clean Git tree. Preview it, repeat with `--apply`, review `git diff`, and commit it on the upgrade branch. If the new symbol exists only in the new release, `blood check` fails until step 5. That is expected.
+4. `blood toolchain use X.Y.Z` pins the project.
+5. `blood pkg update`. Blood's own packages lock to the compiler's tag, and a stale lock fails every later step.
+6. `blood rewrite --to X.Y.Z --from A.B.C` previews the bundled rules. `--apply` refuses a dirty Git tree, and steps 4 and 5 have just changed `package.blood` and `package.lock`. Check that `git status` lists nothing else, then repeat with `--apply --allow-dirty`.
+7. `blood lint --fix --dry-run`, then `blood check`, `blood lint`, and `blood test`.
 
 Pass `--from` when the project has no `toolchain:` pin or the pin was already raised: the rewriter reads the starting version from there.
 
@@ -21,7 +23,7 @@ Pass `--from` when the project has no `toolchain:` pin or the pin was already ra
 | `.Note { symbol, message }` | A change that needs a human decision | Reports; edits nothing |
 | `.Pass { name }` | A built-in syntax pass from `blood rewrite --list` | No custom logic |
 
-Upstream's own migrations consist of `.Rename` and `.Note` rules. Start there, and reach for `.Replace` only when a rename cannot express the change. It matches calls by type, so run it while the old symbol still exists: before the update that removes it.
+Upstream's own migrations consist of `.Rename` and `.Note` rules. Start there, and reach for `.Replace` only when a rename cannot express the change. It matches calls by type, so run it while the old symbol still exists: step 3 above. After the update, a call to a removed symbol keeps the project from loading, and `blood rewrite` stops with exit status 1 before it tries your rule.
 
 ```text
 Migration { schema_version: 1, rules: [

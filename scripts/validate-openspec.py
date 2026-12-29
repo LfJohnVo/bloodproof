@@ -133,9 +133,9 @@ def check_placeholders(errors: list[str]) -> None:
 
 
 # A `permissions` mapping with everything nested in it, or the `permission-…` input of an action.
-# Comments and blank lines don't end the mapping.
-PERMISSIONS_RE = re.compile(r"^( +)permission.*(?:\n(?:\1 +.*|[ \t]*(?:#.*)?$))*", re.MULTILINE)
-WRITE_RE = re.compile(r""":\s*(["']?)write\1\s*(?:[,}#]|$)""", re.MULTILINE)
+# Comments and blank lines don't end the mapping, and YAML allows quotes around a key.
+PERMISSIONS_RE = re.compile(r"^( +)[\"']?permission.*(?:\n(?:\1 +.*|[ \t]*(?:#.*)?$))*", re.MULTILINE)
+WRITE_RE = re.compile(r"""^[^#\n]*:\s*(["']?)write\1\s*(?:[,}#]|$)""", re.MULTILINE)  # a comment grants nothing
 
 
 def toolchain_jobs_with_write(text: str) -> list[str]:

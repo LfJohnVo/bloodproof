@@ -34,7 +34,7 @@ The repository MUST provide both `scripts/install.sh` (POSIX) and `scripts/insta
 
 ### Requirement: Tested Install Commands
 
-`tests/test_tooling.py` MUST run every `curl` and PowerShell install command of `README.md` as written, replacing only the network calls.
+`tests/test_tooling.py` MUST run every `curl` and PowerShell command of `README.md` that installs the skills, as written, replacing only the network calls.
 
 - The PowerShell command MUST work under the `Restricted` execution policy, the default on Windows desktops. CI MUST run that test on Windows.
 - Documented commands that pin a version, and `CITATION.cff`, MUST name the latest release. Release Please updates both in its release pull request.

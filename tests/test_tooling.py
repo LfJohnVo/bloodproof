@@ -444,7 +444,7 @@ class CompatMatrixTests(unittest.TestCase):
                     '{"skills": {"blood-migration": {"status": "fail", "examples": 2}}}',
                     encoding="utf-8",
                 )
-                _, badge_red, manifest, block = ucm.build_artifacts("v0.0.26", fail_file, None, touch_timestamp=False)
+                _, badge_red, manifest, block = ucm.build_artifacts("v0.0.26", ucm.load_results(fail_file), None, touch_timestamp=False)
                 self.assertEqual(badge_red["color"], "red")
                 self.assertIn("Drift on v0.0.26", badge_red["message"])
                 self.assertIn("⚠️ Fail", block)
@@ -461,7 +461,7 @@ class CompatMatrixTests(unittest.TestCase):
                     "}}",
                     encoding="utf-8",
                 )
-                _, badge_green, _, _ = ucm.build_artifacts("v0.0.26", pass_file, None, touch_timestamp=False)
+                _, badge_green, _, _ = ucm.build_artifacts("v0.0.26", ucm.load_results(pass_file), None, touch_timestamp=False)
                 self.assertEqual(badge_green["color"], "brightgreen")
                 self.assertEqual(badge_green["message"], "Verified v0.0.26")
 
@@ -471,7 +471,7 @@ class CompatMatrixTests(unittest.TestCase):
                     '{"skills": {"blood-migration": {"status": "pass"}}}',
                     encoding="utf-8",
                 )
-                _, badge_blue, _, _ = ucm.build_artifacts("v0.0.26", partial_file, None, touch_timestamp=False)
+                _, badge_blue, _, _ = ucm.build_artifacts("v0.0.26", ucm.load_results(partial_file), None, touch_timestamp=False)
                 self.assertEqual(badge_blue["color"], "blue")
                 self.assertEqual(badge_blue["message"], "Baseline v0.0.26")
             finally:
@@ -493,9 +493,28 @@ class CompatMatrixTests(unittest.TestCase):
             self.assertEqual(compat["skills"]["blood-migration"]["status"], "fail")
             self.assertEqual(badge["color"], "red")
 
-    def test_missing_results_file_is_an_error(self) -> None:
-        with self.assertRaises(FileNotFoundError):
-            ucm.build_artifacts("v0.0.27", ROOT / "no-such-results.json", None, touch_timestamp=False)
+    def test_unreadable_results_stop_a_version_bump_before_it_changes_a_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            for part in ("scripts", "skills", "openspec", "badges"):
+                shutil.copytree(ROOT / part, root / part, ignore=shutil.ignore_patterns("__pycache__"))
+            for part in ("BLOOD_VERSION", "README.md", "compatibility.json", "skills-manifest.json"):
+                shutil.copy(ROOT / part, root / part)
+            before = files_under(root)
+            bump = [sys.executable, "-B", "scripts/update-compat-matrix.py", "--bump-blood-version", "v9.9.9"]
+            for name, content in (("missing", None), ("cut", '{"skills": {'), ("empty", "{}"), ("list", '{"skills": []}')):
+                with self.subTest(results=name):
+                    results = root.parent / f"{root.name}-{name}.json"
+                    if content is not None:
+                        results.write_text(content, encoding="utf-8")
+                        self.addCleanup(results.unlink)
+                    proc = subprocess.run([*bump, "--results", str(results)], cwd=root, capture_output=True, text=True)
+                    self.assertNotEqual(proc.returncode, 0)
+                    self.assertIn(results.name if name != "cut" else "JSONDecodeError", proc.stderr)
+                    self.assertEqual(files_under(root), before)
+            proc = subprocess.run(bump, cwd=root, capture_output=True, text=True)
+            self.assertEqual(proc.returncode, 0, proc.stderr)
+            self.assertEqual((root / "BLOOD_VERSION").read_text(encoding="utf-8"), "v9.9.9\n")
 
     def test_inject_readme_matrix_requires_markers(self) -> None:
         with self.assertRaises(ValueError):
@@ -566,7 +585,9 @@ class ValidateOpenSpecTests(unittest.TestCase):
             "    steps:\n"
             "      - run: gh pr create\n"
         )
-        self.assertEqual(vo.toolchain_jobs_with_write(workflow), [])
+        for readonly in ("contents: read", "contents: read # not issues: write", "# issues: write\n      contents: read"):
+            with self.subTest(readonly=readonly):
+                self.assertEqual(vo.toolchain_jobs_with_write(workflow.replace("contents: read", readonly)), [])
         for granted in (
             "issues: write",
             'issues: "write"',
@@ -578,6 +599,9 @@ class ValidateOpenSpecTests(unittest.TestCase):
                 with self.subTest(granted=granted, jobs=jobs):
                     unsafe = workflow.replace("contents: read", granted).replace("jobs:\n", jobs)
                     self.assertEqual(vo.toolchain_jobs_with_write(unsafe), ["verify"])
+                    for quote in ('"', "'"):
+                        quoted = unsafe.replace(" permissions:", f" {quote}permissions{quote}:")
+                        self.assertEqual(vo.toolchain_jobs_with_write(quoted), ["verify"])
 
     def test_check_openspec_validates_multiple_changes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
@@ -763,20 +787,22 @@ class ShellScriptTests(unittest.TestCase):
         record = 'echo "$(basename "$0") $*" >> "$CALLS"\n'
         return *self.run_script(root, str(root / "step.sh"), gh=record + gh, git=record + git), root
 
-    def drift_failure(self, status: str, issue: str = "", branch: str = "") -> tuple[list[str], str]:
+    def drift_failure(
+        self, status: str, issue: str = "", branch: str = "", title: str = ""
+    ) -> tuple[list[str], str]:
         """Run the drift workflow's red path without any file from `verify`.
 
-        `issue` is the open issue of an earlier run, and `branch` one that an earlier run pushed.
+        `issue` is the open issue of an earlier run, `title` its title, and `branch` one that an earlier run pushed.
         Returns the commands it sends to `gh` and `git`, and the text of the issue.
         """
         rc, output, calls, root = self.run_drift_step(
             "Red",
-            gh=f'case "$1 $2" in "issue list") echo "{issue}" ;; esac',
+            gh=f'case "$1 $2 $*" in "issue list "*title*) echo "{title}" ;; "issue list "*) echo "{issue}" ;; esac',
             git=f"""case "$1 $2" in
                 "ls-remote --heads") case "refs/heads/{branch}" in $4) echo "{branch}" ;; esac ;;
                 "ls-remote --exit-code" | "diff --cached") exit 1 ;;
             esac""",
-            **{"DRIFT_DIR": "drift", "OWN_ISSUE": ".", "OWN_PR": ".", "REPO_SLUG": "o/r", "RUN_URL": "run"},
+            **{"DRIFT_DIR": "drift", "OWN_ISSUE": ".", "OWN_TITLE": ".", "OWN_PR": ".", "REPO_SLUG": "o/r", "RUN_URL": "run"},
             **{"PREV_VER": "v0.0.26", "NEXT_VER": "v0.0.27", "STATUS": status},
         )
         self.assertEqual(rc, 0, output)
@@ -807,8 +833,18 @@ class ShellScriptTests(unittest.TestCase):
         for branch in ("chore/blood-drift-v0.0.27", "chore/blood-compat-v0.0.27"):
             with self.subTest(branch=branch):
                 calls, issue = self.drift_failure(status="", issue="7", branch=branch)
-                self.assertEqual([call for call in calls if call.startswith("gh ")], [])
+                self.assertEqual([call for call in calls if call.startswith("gh ") and "issue list" not in call], [])
                 self.assertEqual(issue, "")
+
+    def test_unfinished_drift_run_keeps_a_reported_break_whose_branch_was_never_pushed(self) -> None:
+        reported = "[blood-drift] Breaking drift detected on Blood"
+        calls, issue = self.drift_failure(status="", issue="7", title=f"{reported} v0.0.27")
+        self.assertEqual([call for call in calls if call.startswith("gh ") and "issue list" not in call], [])
+        self.assertEqual(issue, "")
+        for title in (f"{reported} v0.0.2", f"{reported} v0.0.25", "[blood-drift] Could not verify Blood v0.0.27"):
+            with self.subTest(title=title):
+                calls, _ = self.drift_failure(status="", issue="7", title=title)
+                self.assertIn("gh issue edit 7", calls[-1])
 
     def test_breaking_drift_updates_its_issue_and_opens_a_draft_pull_request(self) -> None:
         title = "--title [blood-drift] Breaking drift detected on Blood v0.0.27"
@@ -837,6 +873,7 @@ class ShellScriptTests(unittest.TestCase):
         logins = ("maria", "app/", "app/dependabot", "app/github-actions")  # `gh` writes a deleted account as `app/`
         found = {
             "OWN_ISSUE": [{"number": number, "author": {"login": login}} for number, login in enumerate(logins)],
+            "OWN_TITLE": [{"title": str(number), "author": {"login": login}} for number, login in enumerate(logins)],
             "OWN_PR": [{"number": number, "isCrossRepository": fork} for number, fork in enumerate((True, False))],
         }
         self.assertEqual(set(filters), set(found))
@@ -918,7 +955,7 @@ class InstallerTests(unittest.TestCase):
         curl.chmod(0o755)
         env = {**os.environ, "PATH": f"{curl.parent}:{os.environ['PATH']}", "TEST_ARCHIVE": str(archive)}
         env["TEST_INSTALLER"] = str(SCRIPTS_DIR / "install.sh")
-        commands = re.findall(r"^curl (?:.*\|\n)?.*$", README, re.MULTILINE)
+        commands = re.findall(r"^curl (?=.*/type-o/)(?:.*\|\n)?.*$", README, re.MULTILINE)
         self.assertEqual(len(commands), 2)
         for number, command in enumerate(commands):
             with self.subTest(command=command):
@@ -972,7 +1009,7 @@ class DriftIntegrationTests(unittest.TestCase):
                 '"skills": {"blood-verification": {"status": "fail", "examples": 2}}}',
                 encoding="utf-8",
             )
-            compat, badge, _, _ = ucm.build_artifacts("v0.0.27", results_path, None, touch_timestamp=False)
+            compat, badge, _, _ = ucm.build_artifacts("v0.0.27", ucm.load_results(results_path), None, touch_timestamp=False)
             self.assertEqual(compat["std_sig_sha256"], "abc123")
             self.assertEqual(compat["pkg_sig_sha256"], "def456")
             self.assertEqual(badge["color"], "red")
