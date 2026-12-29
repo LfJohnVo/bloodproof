@@ -18,11 +18,23 @@ npx skills add LfJohnVo/type-o
 
 The command asks which skills to install and for which agents: Antigravity, Claude Code, Codex, Cursor, OpenCode, or any other that the [`skills`](https://github.com/vercel-labs/skills) CLI supports.
 
-When a script or an agent runs it, nobody can answer. Name the agent instead: `npx skills add LfJohnVo/type-o --yes --agent codex` installs all four skills for Codex.
+When a script or an agent runs it, nobody can answer, so name the agent. This installs all four skills for Claude Code:
 
-Then ask your agent for something a skill covers, such as "add a typed `/orders` endpoint in Blood, with tests".
+```bash
+npx skills add LfJohnVo/type-o --yes --agent claude-code
+```
 
-No Node.js? See [other ways to install](#other-ways-to-install).
+The other names are `antigravity`, `codex`, `cursor`, and `opencode`. Claude Code's skills go to `.claude/skills/`, and those four share `.agents/skills/`.
+
+The skills assume Blood's own [`blood` skill](https://github.com/anomalyco/blood/tree/dev/skills/blood), which teaches the language and its commands, and don't repeat it. Install it too:
+
+```bash
+npx skills add anomalyco/blood --skill blood
+```
+
+Your agent also needs the [Blood toolchain](https://github.com/anomalyco/blood#get-started) to compile and test what it writes. Then ask it for something a skill covers, such as "add a typed `/orders` endpoint in Blood, with tests".
+
+These commands need Node.js 22.20 or newer. Without it, see [other ways to install](#other-ways-to-install).
 
 ## Example
 
@@ -54,11 +66,19 @@ test "a placed order can be read back through the typed client" {
 }
 ```
 
-To run it, install the Blood release named in [`BLOOD_VERSION`](BLOOD_VERSION):
+To run it on Linux or macOS, clone the repository and install the Blood release named in [`BLOOD_VERSION`](BLOOD_VERSION):
 
 ```bash
 git clone https://github.com/LfJohnVo/type-o
-cd type-o/skills/blood-backend-api/examples/orders-http-sqlite
+cd type-o
+curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "$(tr -d v < BLOOD_VERSION)"
+export PATH="$HOME/.blood/bin:$PATH"
+```
+
+Then run the example's checks:
+
+```bash
+cd skills/blood-backend-api/examples/orders-http-sqlite
 blood pkg fetch
 blood check
 blood lint
@@ -83,12 +103,6 @@ With another Blood release, run `blood pkg update` first, because a lock file be
 | [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | Isolate side effects with `needs` and `provide`, limit package capabilities, and write deterministic tests | [`hexagonal-ledger`](skills/blood-effects-architecture/examples/hexagonal-ledger/), [`middleware-layer-stack`](skills/blood-effects-architecture/examples/middleware-layer-stack/) |
 | [`blood-migration`](skills/blood-migration/SKILL.md) | Upgrade a project between `v0.0.x` releases with signature diffs and `blood rewrite` | [`api-upgrade-fixture`](skills/blood-migration/examples/api-upgrade-fixture/), [`config-kv-rewrite`](skills/blood-migration/examples/config-kv-rewrite/) |
 | [`blood-verification`](skills/blood-verification/SKILL.md) | Check invariants with model checking, property tests, refinements, and contracts | [`lease-model-checked`](skills/blood-verification/examples/lease-model-checked/), [`bounded-queue-verified`](skills/blood-verification/examples/bounded-queue-verified/), [`lease-lock-protocol`](skills/blood-verification/examples/lease-lock-protocol/) |
-
-Blood's own repository ships a general [`blood` skill](https://github.com/anomalyco/blood/tree/dev/skills/blood) that teaches the language and its commands. `type-o` assumes that skill and doesn't repeat it, so install both:
-
-```bash
-npx skills add anomalyco/blood --skill blood
-```
 
 ## Project layout
 
@@ -121,7 +135,7 @@ All the Blood code lives in those example packages, each with its own manifest, 
 
 ## How the skills stay correct
 
-[CI](.github/workflows/ci.yml) runs on every pull request and every push to `main`:
+[CI](.github/workflows/ci.yml) runs on every push to `main` and on pull requests to it. A maintainer has to approve the run on pull requests that this repository's workflows open, such as Drift Watch's. CI does four things:
 
 - It checks each symbol the skills name against the `std.sig` and `pkg.sig` files of the pinned Blood release.
 - It runs `blood check`, `blood lint`, and `blood test` on every example package.
@@ -166,6 +180,20 @@ Both installers copy the skills into the current directory. Replace `all` with o
 | `opencode` | `.opencode/skills/<skill-name>/` |
 | `cursor` | `.cursor/skills/<skill-name>/` |
 | `codex` | `.agents/skills/<skill-name>/` |
+
+These names are for the two installers. The `skills` CLI calls Claude Code `claude-code`, and uses `.agents/skills/` for Cursor and OpenCode.
+
+### Check, update, or remove
+
+If you installed with `npx`, these commands work in the project's folder:
+
+```bash
+npx skills list
+npx skills update --project
+npx skills remove blood-migration
+```
+
+If you used an installer, run it again to update, and delete a skill's folder to remove it.
 
 ### Pin a version
 

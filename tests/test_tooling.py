@@ -953,7 +953,7 @@ class InstallerTests(unittest.TestCase):
         curl.chmod(0o755)
         env = {**os.environ, "PATH": f"{curl.parent}:{os.environ['PATH']}", "TEST_ARCHIVE": str(archive)}
         env["TEST_INSTALLER"] = str(SCRIPTS_DIR / "install.sh")
-        commands = re.findall(r"^curl (?:.*\|\n)?.*$", README, re.MULTILINE)
+        commands = re.findall(r"^curl (?=.*/type-o/)(?:.*\|\n)?.*$", README, re.MULTILINE)
         self.assertEqual(len(commands), 2)
         for number, command in enumerate(commands):
             with self.subTest(command=command):
