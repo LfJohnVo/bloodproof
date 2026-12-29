@@ -785,20 +785,22 @@ class ShellScriptTests(unittest.TestCase):
         record = 'echo "$(basename "$0") $*" >> "$CALLS"\n'
         return *self.run_script(root, str(root / "step.sh"), gh=record + gh, git=record + git), root
 
-    def drift_failure(self, status: str, issue: str = "", branch: str = "") -> tuple[list[str], str]:
+    def drift_failure(
+        self, status: str, issue: str = "", branch: str = "", title: str = ""
+    ) -> tuple[list[str], str]:
         """Run the drift workflow's red path without any file from `verify`.
 
-        `issue` is the open issue of an earlier run, and `branch` one that an earlier run pushed.
+        `issue` is the open issue of an earlier run, `title` its title, and `branch` one that an earlier run pushed.
         Returns the commands it sends to `gh` and `git`, and the text of the issue.
         """
         rc, output, calls, root = self.run_drift_step(
             "Red",
-            gh=f'case "$1 $2" in "issue list") echo "{issue}" ;; esac',
+            gh=f'case "$1 $2 $*" in "issue list "*title*) echo "{title}" ;; "issue list "*) echo "{issue}" ;; esac',
             git=f"""case "$1 $2" in
                 "ls-remote --heads") case "refs/heads/{branch}" in $4) echo "{branch}" ;; esac ;;
                 "ls-remote --exit-code" | "diff --cached") exit 1 ;;
             esac""",
-            **{"DRIFT_DIR": "drift", "OWN_ISSUE": ".", "OWN_PR": ".", "REPO_SLUG": "o/r", "RUN_URL": "run"},
+            **{"DRIFT_DIR": "drift", "OWN_ISSUE": ".", "OWN_TITLE": ".", "OWN_PR": ".", "REPO_SLUG": "o/r", "RUN_URL": "run"},
             **{"PREV_VER": "v0.0.26", "NEXT_VER": "v0.0.27", "STATUS": status},
         )
         self.assertEqual(rc, 0, output)
@@ -829,8 +831,18 @@ class ShellScriptTests(unittest.TestCase):
         for branch in ("chore/blood-drift-v0.0.27", "chore/blood-compat-v0.0.27"):
             with self.subTest(branch=branch):
                 calls, issue = self.drift_failure(status="", issue="7", branch=branch)
-                self.assertEqual([call for call in calls if call.startswith("gh ")], [])
+                self.assertEqual([call for call in calls if call.startswith("gh ") and "issue list" not in call], [])
                 self.assertEqual(issue, "")
+
+    def test_unfinished_drift_run_keeps_a_reported_break_whose_branch_was_never_pushed(self) -> None:
+        reported = "[blood-drift] Breaking drift detected on Blood"
+        calls, issue = self.drift_failure(status="", issue="7", title=f"{reported} v0.0.27")
+        self.assertEqual([call for call in calls if call.startswith("gh ") and "issue list" not in call], [])
+        self.assertEqual(issue, "")
+        for title in (f"{reported} v0.0.2", f"{reported} v0.0.25", "[blood-drift] Could not verify Blood v0.0.27"):
+            with self.subTest(title=title):
+                calls, _ = self.drift_failure(status="", issue="7", title=title)
+                self.assertIn("gh issue edit 7", calls[-1])
 
     def test_breaking_drift_updates_its_issue_and_opens_a_draft_pull_request(self) -> None:
         title = "--title [blood-drift] Breaking drift detected on Blood v0.0.27"
@@ -859,6 +871,7 @@ class ShellScriptTests(unittest.TestCase):
         logins = ("maria", "app/", "app/dependabot", "app/github-actions")  # `gh` writes a deleted account as `app/`
         found = {
             "OWN_ISSUE": [{"number": number, "author": {"login": login}} for number, login in enumerate(logins)],
+            "OWN_TITLE": [{"title": str(number), "author": {"login": login}} for number, login in enumerate(logins)],
             "OWN_PR": [{"number": number, "isCrossRepository": fork} for number, fork in enumerate((True, False))],
         }
         self.assertEqual(set(filters), set(found))
