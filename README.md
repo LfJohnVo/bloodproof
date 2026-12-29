@@ -113,7 +113,7 @@ npx skills add anomalyco/blood --skill blood
 
 1. A job with read-only permissions installs both releases, compares their signature files with [`sig-diff.py`](scripts/sig-diff.py), updates each example's `package.lock`, and runs every example on the new release.
 2. If everything passes, a second job opens a pull request that moves the pin, the lock files, and the matrix above.
-3. If something fails, `main` stays on the last release that passed. The second job opens an issue and a draft pull request with the signature changes, the affected skills, and the compiler output.
+3. If something fails, `main` stays on the last release that passed. The second job opens an issue and a draft pull request with the signature changes, the affected skills, and the compiler output. If the new release can't be installed, or its tests never finish, it opens only the issue, with the logs.
 
 Nothing is merged automatically.
 

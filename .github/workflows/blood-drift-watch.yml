@@ -77,14 +77,23 @@ jobs:
         with:
           persist-credentials: false
 
+      # `report` publishes these files, so they exist even when a later step stops the job.
+      - name: Prepare the diagnostics
+        run: |
+          echo "No signature comparison: the run stopped before it." > drift-report.md
+          echo "Not run." | tee setup.log anchor-check.log examples-check.log
+
       - name: Install baseline and candidate Blood toolchains
+        shell: bash # adds pipefail, so `tee` can't hide a failure
         env:
           PREV_VER: ${{ needs.check-upstream.outputs.current_version }}
           NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
           GITHUB_TOKEN: ${{ github.token }}
         run: |
-          bash scripts/install-blood-ci.sh "$PREV_VER" "$RUNNER_TEMP/blood-prev"
-          bash scripts/install-blood-ci.sh "$NEXT_VER" "$RUNNER_TEMP/blood-next"
+          {
+            bash scripts/install-blood-ci.sh "$PREV_VER" "$RUNNER_TEMP/blood-prev"
+            bash scripts/install-blood-ci.sh "$NEXT_VER" "$RUNNER_TEMP/blood-next"
+          } 2>&1 | tee setup.log
           echo "$RUNNER_TEMP/blood-next" >> "$GITHUB_PATH"
           echo "$RUNNER_TEMP/blood-next/bin" >> "$GITHUB_PATH"
           if ! grep -qw avx2 /proc/cpuinfo || ! grep -qw bmi2 /proc/cpuinfo; then
@@ -92,6 +101,7 @@ jobs:
           fi
 
       - name: Compute std.sig / pkg.sig diff and impacted skills
+        shell: bash
         env:
           PREV_VER: ${{ needs.check-upstream.outputs.current_version }}
           NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
@@ -102,11 +112,12 @@ jobs:
             --prev-version "$PREV_VER" \
             --next-version "$NEXT_VER" \
             --json-out drift-report.json \
-            --md-out drift-report.md
+            --md-out drift-report.md 2>&1 | tee -a setup.log
 
       - name: Validate cited symbols and run all .blood examples
         id: verify
         continue-on-error: true
+        timeout-minutes: 30 # a compiler or a test that hangs must not cancel the job
         run: |
           set +e
           python3 scripts/validate-skills.py --sig-dir "$RUNNER_TEMP/blood-next/share/skill" > anchor-check.log 2>&1
@@ -129,6 +140,7 @@ jobs:
             drift-report.json
             drift-report.md
             verification-results.json
+            setup.log
             anchor-check.log
             examples-check.log
             skills/*/examples/*/package.lock
@@ -138,6 +150,8 @@ jobs:
   report:
     name: Open Compatibility PR or Drift Issue
     needs: [check-upstream, verify]
+    # Also after a failed `verify`: a release that can't be installed must not go unnoticed.
+    if: ${{ !cancelled() && needs.check-upstream.outputs.should_run == 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -146,6 +160,8 @@ jobs:
       issues: write
     env:
       DRIFT_DIR: ${{ github.workspace }}/../drift
+      # People can use the `blood-drift` label too. Only the issue that this workflow opened is its own.
+      OWN_ISSUE: "[.[] | select(.author.is_bot)][0].number // empty"
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -186,7 +202,7 @@ jobs:
           TITLE="fix(compat): verify skills on Blood ${NEXT_VER}"
           git commit -m "$TITLE"
           git push --force-with-lease origin "$BRANCH"
-          OPEN_DRIFT="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number --jq '.[0].number // empty')"
+          OPEN_DRIFT="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number,author --jq "$OWN_ISSUE")"
           CLOSE_LINE=""
           if [ -n "$OPEN_DRIFT" ]; then
             CLOSE_LINE="$(printf '\n\nCloses #%s' "$OPEN_DRIFT")"
@@ -206,44 +222,56 @@ jobs:
           NEXT_VER: ${{ needs.check-upstream.outputs.latest_version }}
           PREV_VER: ${{ needs.check-upstream.outputs.current_version }}
           REPO_SLUG: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          STATUS: ${{ needs.verify.outputs.status }}
         run: |
           BRANCH="chore/blood-drift-${NEXT_VER}"
-          TITLE="[blood-drift] Breaking drift detected on Blood ${NEXT_VER}"
+          # STATUS is empty when `verify` stopped before the tests finished.
+          if [ "$STATUS" = "fail" ]; then
+            TITLE="[blood-drift] Breaking drift detected on Blood ${NEXT_VER}"
+            LABELS="blood-drift,breaking-change"
+          else
+            TITLE="[blood-drift] Could not verify Blood ${NEXT_VER}"
+            LABELS="blood-drift"
+          fi
           gh label create "blood-drift" --repo "$REPO_SLUG" --color "d73a4a" --description "Automated upstream Blood drift alert" --force
           gh label create "breaking-change" --repo "$REPO_SLUG" --color "b60205" --description "Breaking signature or example failure" --force
+          show_log() { # title, file, maximum size in bytes
+            printf '<details><summary>%s</summary>\n\n```text\n' "$1"
+            tail -n 120 "${DRIFT_DIR}/$2" | tail -c "$3"
+            printf '\n```\n\n</details>\n\n'
+          }
           {
             echo "## Upstream Blood Drift Alert: \`${PREV_VER}\` -> \`${NEXT_VER}\`"
             echo ""
-            echo "\`main\` remains pinned to \`${PREV_VER}\` until all invariants and examples pass on \`${NEXT_VER}\`."
+            echo "\`main\` remains pinned to \`${PREV_VER}\` until all invariants and examples pass on \`${NEXT_VER}\`. See the [workflow run](${RUN_URL})."
             echo ""
+            if [ "$STATUS" != "fail" ]; then
+              echo "**Unknown result.** The run stopped before the tests finished, so it can't tell whether the skills work on \`${NEXT_VER}\`. If a log below shows a network error, run the workflow again. If not, the release changed its packaging or the format of its signature files, or an example never ends on it."
+              echo ""
+              show_log "Setup Log" setup.log 4000
+            fi
             cat "${DRIFT_DIR}/drift-report.md"
             echo ""
-            echo "<details><summary>Anchor Validation Log</summary>"
-            echo ""
-            echo '```text'
-            tail -n 80 "${DRIFT_DIR}/anchor-check.log" | tail -c 8000
-            echo '```'
-            echo "</details>"
-            echo ""
-            echo "<details><summary>Example Execution Log</summary>"
-            echo ""
-            echo '```text'
-            tail -n 120 "${DRIFT_DIR}/examples-check.log" | tail -c 12000
-            echo '```'
-            echo "</details>"
-            echo ""
-            echo "### Ready-to-Use Agent Prompt"
-            echo ""
-            echo '```text'
-            echo "Apply the blood-migration skill on branch ${BRANCH} to update impacted skills and .blood examples from ${PREV_VER} to ${NEXT_VER} using .drift/latest-drift-report.md. Preserve all where refinements and test invariants. Delete .drift/ before marking the PR ready."
-            echo '```'
+            show_log "Anchor Validation Log" anchor-check.log 8000
+            show_log "Example Execution Log" examples-check.log 12000
+            if [ "$STATUS" = "fail" ]; then
+              echo "### Ready-to-Use Agent Prompt"
+              echo ""
+              echo '```text'
+              echo "Apply the blood-migration skill on branch ${BRANCH} to update impacted skills and .blood examples from ${PREV_VER} to ${NEXT_VER} using .drift/latest-drift-report.md. Preserve all where refinements and test invariants. Delete .drift/ before marking the PR ready."
+              echo '```'
+            fi
           } > issue-body.md
 
-          EXISTING_ISSUE="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number --jq '.[0].number // empty')"
+          EXISTING_ISSUE="$(gh issue list --repo "$REPO_SLUG" --label blood-drift --state open --json number,author --jq "$OWN_ISSUE")"
           if [ -n "$EXISTING_ISSUE" ]; then
-            gh issue edit "$EXISTING_ISSUE" --repo "$REPO_SLUG" --title "$TITLE" --body-file issue-body.md
+            gh issue edit "$EXISTING_ISSUE" --repo "$REPO_SLUG" --title "$TITLE" --add-label "$LABELS" --body-file issue-body.md
           else
-            gh issue create --repo "$REPO_SLUG" --title "$TITLE" --label "blood-drift,breaking-change" --body-file issue-body.md
+            gh issue create --repo "$REPO_SLUG" --title "$TITLE" --label "$LABELS" --body-file issue-body.md
+          fi
+          if [ "$STATUS" != "fail" ]; then
+            exit 0 # there is nothing to migrate yet, so no branch and no draft PR
           fi
 
           git config user.name "github-actions[bot]"

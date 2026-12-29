@@ -42,7 +42,7 @@ These are the five situations most likely to hurt a real user that the specs did
 
 ## Block C — Drift watch and supply chain
 
-- [x] `T08` Split the drift workflow into `verify`, which is read-only, and `report`, which can write. Check: both outcomes rehearsed on GitHub, with `gh` and `git push` replaced by stubs.
+- [x] `T08` Split the drift workflow into `verify`, which is read-only, and `report`, which can write. Check: four cases rehearsed on GitHub, with `gh` and `git push` replaced by stubs: everything passes, an example fails, the release can't be installed, and an example never ends.
 - [x] `T09` Make `install-blood-ci.sh` stop on a missing or wrong checksum and on a missing signature file.
 - [x] `T10` Give every CI job a time limit, allow manual runs, and cancel superseded runs only on pull requests.
 

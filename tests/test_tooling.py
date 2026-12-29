@@ -387,7 +387,7 @@ class SigDiffTests(unittest.TestCase):
             with self.subTest(skills=skills):
                 impacted = {f"skill-{number}": [hit] * 400 for number in range(skills)}
                 md = sd.render_markdown({**drift({}), "impacted_skills": impacted})
-                self.assertLess(len(md), 65_536 - 20_000 - 4_000)  # leaves room for the logs and the text around them
+                self.assertLess(len(md), 65_536 - 24_000 - 4_000)  # leaves room for the logs and the text around them
                 self.assertEqual(md.count("more lines in the JSON report"), skills)
 
     def test_repository_skills_watch_the_symbols_their_text_cites(self) -> None:
@@ -672,6 +672,33 @@ class ShellScriptTests(unittest.TestCase):
         (root / "bin" / "sort").unlink()
         (root / "next" / "std.sig").unlink()
         self.assertEqual(self.run_script(root, script, "prev", "next")[0], 1)
+
+    def drift_failure(self, status: str) -> tuple[list[str], str]:
+        """Run the drift workflow's red path on the files of a `verify` job that stopped at once.
+
+        Returns the commands it sends to `gh` and `git`, and the text of the issue.
+        """
+        workflow = (ROOT / ".github/workflows/blood-drift-watch.yml").read_text(encoding="utf-8")
+        steps = dict(re.findall(r"- name: (\w+).*\n(?: {8}.*\n)*? {8}run: \|\n((?: {10}.*\n|\n)+)", workflow))
+        root = self.workspace()
+        step = root / "step.sh"
+        env = f"DRIFT_DIR=. OWN_ISSUE=. REPO_SLUG=o/r RUN_URL=run PREV_VER=v0.0.26 NEXT_VER=v0.0.27 STATUS={status}"
+        step.write_text(f"set -e\nexport {env}\n{steps['Prepare']}{steps['Red']}", encoding="utf-8")
+        record = 'echo "$(basename "$0") $*" >> "$CALLS"\n'
+        git = record + 'case "$1" in ls-remote|diff) exit 1 ;; esac'
+        rc, output, calls = self.run_script(root, str(step), gh=record, git=git)
+        self.assertEqual(rc, 0, output)
+        return calls, (root / "issue-body.md").read_text(encoding="utf-8")
+
+    def test_release_that_could_not_be_tested_is_reported_without_calling_it_broken(self) -> None:
+        calls, issue = self.drift_failure(status="")
+        title = "--title [blood-drift] Could not verify Blood v0.0.27 --label blood-drift --body-file"
+        self.assertIn(title, calls[-1])
+        self.assertIn("<summary>Setup Log</summary>", issue)
+        self.assertNotIn("Agent Prompt", issue)
+        calls, issue = self.drift_failure(status="fail")
+        self.assertRegex(calls[-1], "gh pr create .*--draft .*Breaking drift detected on Blood v0.0.27")
+        self.assertIn("Agent Prompt", issue)
 
 
 def files_under(folder: Path) -> dict[str, bytes]:
