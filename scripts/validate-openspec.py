@@ -134,9 +134,13 @@ def check_placeholders(errors: list[str]) -> None:
 
 def toolchain_jobs_with_write(text: str) -> list[str]:
     """Jobs that run a downloaded Blood toolchain while holding a write permission."""
-    jobs = re.split(r"^  (?=[\w-]+:\s*$)", text.partition("\njobs:\n")[2], flags=re.MULTILINE)
+    end = r"[ \t]*(?:#.*)?$"  # a YAML key may carry a comment
+    all_jobs = re.split(rf"^jobs:{end}", text, maxsplit=1, flags=re.MULTILINE)[-1]
+    jobs = re.split(rf"^  (?=[\w-]+:{end})", all_jobs, flags=re.MULTILINE)
     return [
-        job.partition(":")[0] for job in jobs if "install-blood-ci.sh" in job and re.search(r":\s*write\b", job)
+        job.partition(":")[0]
+        for job in jobs
+        if "install-blood-ci.sh" in job and re.search(r""":\s*["']?write\b""", job)
     ]
 
 

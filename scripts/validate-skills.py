@@ -41,7 +41,14 @@ KNOWN_WRONG = (
     ('verify "', 'Blood has no `verify "..."` item; executable checks are `test "..."` blocks'),
     ("#[test]", 'Blood has no `#[test]` attribute; executable checks are `test "..."` blocks'),
 )
-BLOOD_FENCE_RE = re.compile(r"^```blood\n(.*?)^```", re.DOTALL | re.MULTILINE)
+# A fence closes with the same character, at least as many times, and nothing after it. Markdown
+# runs a block that never closes to the end of the file.
+BLOOD_FENCE_RE = re.compile(
+    r"^[ \t]*(?P<fence>(?P<mark>[`~])(?P=mark){2,})[ \t]*blood\b[^\n]*\n"
+    r"(?P<code>.*?)"
+    r"(?:^[ \t]*(?P=fence)(?P=mark)*[ \t]*$|\Z)",
+    re.DOTALL | re.MULTILINE | re.IGNORECASE,
+)
 
 SIG_FILES = ("std.sig", "pkg.sig")
 # A .sig file holds one definition per line: `shareable service std.sys.Fs default ...`. The first
@@ -200,27 +207,35 @@ def check_known_wrong(md_path: Path, text: str, errors: list[str]) -> None:
             errors.append(f"{display_path(md_path)}: `{wrong}` is wrong: {reason}.")
 
 
-def check_blood_snippets(md_path: Path, text: str, example_dirs: list[Path], errors: list[str]) -> None:
-    """Require every ```blood block to be copied from example code that CI compiles.
+def strip_indentation(code: str) -> str:
+    return "\n".join(line.strip() for line in code.splitlines())
 
-    Blank lines split a block into pieces, so a snippet may skip code between them.
+
+def check_blood_snippets(md_path: Path, text: str, example_dirs: list[Path], errors: list[str]) -> None:
+    """Require every ```blood block to be copied from one example file that CI compiles.
+
+    A block may skip code at a blank line, but its parts must keep the order of that file.
     """
     sources = [
-        " ".join(source.read_text(encoding="utf-8").split())
+        strip_indentation(source.read_text(encoding="utf-8"))
         for ex_dir in example_dirs
         for source in sorted(ex_dir.rglob("*.blood"))
     ]
-    for block in BLOOD_FENCE_RE.findall(text):
-        for piece in re.split(r"\n\s*\n", block):
-            code = " ".join(piece.split())
-            if not any(code in source for source in sources):
-                errors.append(f"{display_path(md_path)}: Blood snippet is not in any example CI compiles: {code[:120]}")
+    for block in BLOOD_FENCE_RE.finditer(text):
+        parts = re.split(r"\n{2,}", strip_indentation(block["code"]).strip("\n"))
+        excerpt = ".*".join(f"^{re.escape(part)}$" for part in parts)
+        if not any(re.search(excerpt, source, re.DOTALL | re.MULTILINE) for source in sources):
+            code = " ".join(block["code"].split())
+            errors.append(f"{display_path(md_path)}: Blood snippet is not an excerpt of one example file: {code[:120]}")
 
 
 def check_anchor_coverage(md_path: Path, text: str, anchors: list[str], errors: list[str]) -> None:
     """Every cited std/pkg name must be an anchor, sit under one, or be a namespace that holds one."""
     for symbol in cited_symbols(text):
-        if not any(f"{symbol}.".startswith(f"{a}.") or f"{a}.".startswith(f"{symbol}.") for a in anchors):
+        # Blood writes types and services in UpperCamel. One of those needs an anchor of its own:
+        # `std.sys.Env.Test` says nothing about `std.sys.Env`.
+        is_namespace = symbol.rpartition(".")[2].islower()
+        if not any(f"{symbol}.".startswith(f"{a}.") or (is_namespace and a.startswith(f"{symbol}.")) for a in anchors):
             errors.append(f"{display_path(md_path)}: `{symbol}` is not covered by metadata.sig-anchors.")
 
 
@@ -229,7 +244,8 @@ def check_example_manifest(ex_dir: Path, errors: list[str]) -> None:
     if not pkg_file.is_file():
         errors.append(f"{display_path(ex_dir)}: missing package.blood.")
         return
-    pkg_text = re.sub(r"^\s*//.*$", "", pkg_file.read_text(encoding="utf-8"), flags=re.MULTILINE)
+    # A comment or a string may name a field, and a URL in a string holds `//`.
+    pkg_text = re.sub(r'"(?:\\.|[^"\\\n])*"|//.*', "", pkg_file.read_text(encoding="utf-8"))
     if "Package {" not in pkg_text:
         errors.append(f"{display_path(pkg_file)}: missing 'Package {{' manifest block.")
         return

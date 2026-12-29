@@ -125,10 +125,14 @@ class ValidateSkillsTests(unittest.TestCase):
             'Package { name: "basic" }\n',
             'Package { name: "basic", test_caps: [.Random] }\n',
             'Package {\n    // caps: []\n    name: "basic",\n}\n',
+            'Package {\n    name: "basic", // caps: []\n}\n',
+            'Package { name: "basic", description: "caps: []" }\n',
             'Package { name: "basic", deps: [Dep { name: "core", source: .Path { path: "../core" }, caps: [] }] }\n',
         ):
             with self.subTest(manifest=manifest):
                 self.assertIn("explicit 'caps'", skill_errors(**{"examples/basic/package.blood": manifest}))
+        url_first = 'Package { homepage: "https://example.test", name: "basic", caps: [] }\n'
+        self.assertEqual(skill_errors(**{"examples/basic/package.blood": url_first}), "")
 
     def test_fetched_dependency_requires_lockfile(self) -> None:
         manifest = 'Package { name: "basic", caps: [], test_deps: [Dep { name: "verify", source: .Blood }] }\n'
@@ -157,6 +161,32 @@ class ValidateSkillsTests(unittest.TestCase):
         invented = "```blood\nlet total = 1 + 1\n\nassert total == 3\n```\n"
         self.assertIn("assert total == 3", skill_errors(body=invented))
         self.assertIn("assert total == 3", skill_errors(**{"references/notes.md": invented}))
+
+    def test_blood_snippet_is_checked_whatever_fence_holds_it(self) -> None:
+        for block in (
+            "~~~Blood\nassert total == 3\n~~~\n",
+            "````blood\nassert total == 3\n````\n",
+            "``` blood\nassert total == 3\n```\n",
+            "1. Step\n\n   ```blood\n   assert total == 3\n   ```\n",
+            "```blood\nlet total = 1 + 1\n``` not a closing fence\nassert total == 3\n```\n",
+            "```blood\nassert total == 3\n",
+        ):
+            with self.subTest(block=block):
+                self.assertIn("assert total == 3", skill_errors(body=block))
+
+    def test_blood_snippet_keeps_the_text_order_and_file_of_its_example(self) -> None:
+        files = {
+            "examples/basic/basic_tests.blood": 'test "ok" {\n    let name = "a b"\n\n    let size = 3\n    assert size == 3\n}\n',
+            "examples/basic/other.blood": "pub fn other() -> u64 { 7 }\n",
+        }
+        for code, accepted in (
+            ('let name = "a b"\n\nassert size == 3', True),
+            ('let name = "a  b"', False),
+            ('assert size == 3\n\nlet name = "a b"', False),
+            ('let name = "a b"\n\npub fn other() -> u64 { 7 }', False),
+        ):
+            with self.subTest(code=code):
+                self.assertEqual(skill_errors(body=f"```blood\n{code}\n```\n", **files) == "", accepted)
 
     def test_estimate_tokens_scales_with_length(self) -> None:
         short = vs.estimate_tokens("hello world")
@@ -227,6 +257,12 @@ class ValidateSkillsTests(unittest.TestCase):
         for covered in ("std.sys.Fs", "std.sys.Fs.read_text", "std.sys", "std.sig", "docs/std.md", "Fs.read_text"):
             with self.subTest(covered=covered):
                 self.assertEqual(skill_errors(body=f"See `{covered}`.\n"), "")
+        anchors = {"std.sys.Env.Test": ["std.sys.Env"], "std.sys": []}
+        for anchor, uncovered in anchors.items():
+            with self.subTest(anchor=anchor):
+                errors: list[str] = []
+                vs.check_anchor_coverage(Path("notes.md"), "`std.sys`, `std.sys.Env`, `std.sys.Env.Test`", [anchor], errors)
+                self.assertEqual([error.split("`")[1] for error in errors], uncovered)
 
     def test_cited_symbol_must_exist_in_the_signature_files(self) -> None:
         sigs = vs.index_signatures(SIG_LINES)
@@ -325,7 +361,8 @@ class SigDiffTests(unittest.TestCase):
         self.assertEqual((hit["symbol"], hit["change"], hit["after"]), ("std.num.clamp", "removed", ""))
         self.assertEqual(hit["before"], clamp.strip())
         (gone,) = drift({"traces": ["otel"]}, ("extern service otel.ExitHook\n", ""))["impacted_skills"]["traces"]
-        self.assertEqual((gone["symbol"], gone["change"]), ("otel", "removed"))
+        self.assertEqual((gone["symbol"], gone["change"], gone["after"]), ("otel", "removed", ""))
+        self.assertEqual(gone["before"], "extern service otel.ExitHook")
 
     def test_symbol_absent_from_both_releases_is_reported_as_missing(self) -> None:
         (hit,) = drift({"files": ["std.sys.Nope"]})["impacted_skills"]["files"]
@@ -494,7 +531,11 @@ class ValidateOpenSpecTests(unittest.TestCase):
             "      - run: gh pr create\n"
         )
         self.assertEqual(vo.toolchain_jobs_with_write(workflow), [])
-        self.assertEqual(vo.toolchain_jobs_with_write(workflow.replace("contents: read", "issues: write")), ["verify"])
+        for granted in ("issues: write", 'issues: "write"', "issues: 'write' # labels"):
+            for jobs in ("jobs:\n", "jobs: # two jobs\n"):
+                with self.subTest(granted=granted, jobs=jobs):
+                    unsafe = workflow.replace("contents: read", granted).replace("jobs:\n", jobs)
+                    self.assertEqual(vo.toolchain_jobs_with_write(unsafe), ["verify"])
 
     def test_check_openspec_validates_multiple_changes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

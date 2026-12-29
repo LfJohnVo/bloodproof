@@ -42,6 +42,11 @@ def reaches(changed: str, taught: str, sigs: dict[str, str]) -> bool:
     return f"{taught}.".startswith(f"{changed}.") or (taught in sigs and changed.startswith(f"{taught}."))
 
 
+def signature_lines(symbol: str, sigs: dict[str, str]) -> str:
+    """The symbol's own .sig line or, for a namespace, the lines of its members."""
+    return sigs.get(symbol) or "\n".join(sigs[name] for name in sorted(sigs) if name.startswith(f"{symbol}."))
+
+
 def skill_impact(
     taught: list[str], changed: dict[str, str], prev_sigs: dict[str, str], next_sigs: dict[str, str]
 ) -> list[dict[str, str]]:
@@ -51,7 +56,12 @@ def skill_impact(
             hits[symbol] = "removed" if _VS_MOD.symbol_exists(symbol, prev_sigs) else "missing"
         hits.update({name: change for name, change in changed.items() if reaches(name, symbol, prev_sigs)})
     return [
-        {"symbol": name, "change": hits[name], "before": prev_sigs.get(name, ""), "after": next_sigs.get(name, "")}
+        {
+            "symbol": name,
+            "change": hits[name],
+            "before": signature_lines(name, prev_sigs),
+            "after": next_sigs.get(name, ""),
+        }
         for name in sorted(hits)
     ]
 
