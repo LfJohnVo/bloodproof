@@ -72,11 +72,13 @@ test "malformed JSON returns explicit 400 Bad Request without swallowing errors"
 }
 
 test "untrusted request keys use std.SecureMap for HashDoS safety" {
-    let routes = std.SecureMap.new<str, u64>()
-    routes.insert("GET /orders/42", 200)
-    routes.insert("GET /orders/99", 404)
-    assert routes.get("GET /orders/42")? == 200
-    assert routes.get("GET /orders/99")? == 404
+    provide { std.sys.Host } {
+        let routes = std.SecureMap.new<str, u64>()
+        routes.insert("GET /orders/42", 200)
+        routes.insert("GET /orders/99", 404)
+        assert routes.get("GET /orders/42")? == 200
+        assert routes.get("GET /orders/99")? == 404
+    }
 }
 
 test "forwarding telemetry layer serves in-process order responses" {
