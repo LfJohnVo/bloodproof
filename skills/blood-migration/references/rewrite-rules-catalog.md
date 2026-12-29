@@ -1,6 +1,6 @@
 # Rewrite Rules Catalog (`blood rewrite`)
 
-`blood rewrite` (since `v0.0.24`) applies mechanical API renames and module moves with knowledge of Blood names and types. It runs on Linux and macOS only: on Windows it exits with status 2, so migrate in WSL or a container.
+`blood rewrite` applies mechanical API renames and module moves with knowledge of Blood names and types. Migrations (`--to` and rule files) exist since `v0.0.24`; `v0.0.23` only had the syntax passes. It runs on Linux and macOS only: on Windows it exits with status 2, so migrate in WSL or a container.
 
 ## Official Upgrade Order
 
@@ -16,19 +16,24 @@ Pass `--from` when the project has no `toolchain:` pin or the pin was already ra
 
 | Rule | Use it for | Limits |
 | :--- | :--- | :--- |
-| `.Rename { from, to }` | A symbol that moved or changed name | Lists `x.method()` calls as notes instead of editing them |
-| `.Replace { pattern, to }` | A call whose arguments change shape | Matches only the exact public path in the pattern |
+| `.Rename { from, to }` | A symbol that moved or changed name | Never edits `x.method()` calls: it lists them under `notes`, or stops the run if the rule renames your own type or method |
+| `.Replace { pattern, to }` | A call whose arguments change shape, or a renamed method: `cache.Box.cap($x)` also matches `x.cap()` | The pattern must give the full path of a `pub` symbol that still exists. If not, the rule is skipped: only a note says so, and the exit status is 0 |
 | `.Note { symbol, message }` | A change that needs a human decision | Reports; edits nothing |
 | `.Pass { name }` | A built-in syntax pass from `blood rewrite --list` | No custom logic |
 
-Upstream's own migrations consist of `.Rename` and `.Note` rules. Start there, and reach for `.Replace` only when a rename cannot express the change.
+Upstream's own migrations consist of `.Rename` and `.Note` rules. Start there, and reach for `.Replace` only when a rename cannot express the change. It matches calls by type, so run it while the old symbol still exists: before the update that removes it.
 
 ```text
 Migration { schema_version: 1, rules: [
     .Rename { from: "cache.Old", to: "cache.New", origin: .Workspace }
+    .Rename { from: "cache.Old.size", to: "cache.New.size", origin: .Workspace }
+    .Replace { pattern: r#"cache.put($key, $value)"#, to: r#"cache.store($value, $key)"# }
     .Note { symbol: "cache.gone", message: "use cache.New", origin: .Workspace }
 ] }
 ```
+
+- **Rename a type together with its methods,** one `.Rename` each. With the first rule alone, the run stops: exit status 1, nothing written.
+- **Write patterns as raw strings** (`r#"..."#`). A plain string reads `$key` as interpolation, which a rule file does not allow.
 
 ## Rule Design Workflow
 

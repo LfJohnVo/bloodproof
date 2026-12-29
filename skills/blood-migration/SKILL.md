@@ -53,7 +53,7 @@ priv fn load_timeout_ms(path: str) -> u64 needs { std.sys.Fs } fails { std.sys.I
 
 - **Do not guess API names** from Rust, Go, or older Blood docs; confirm every replacement symbol in `std.sig` or `pkg.sig` first.
 - **Do not silence migration failures** by deleting tests, hardcoding fallback return values, or weakening `where` refinements.
-- **Do not use global string replace** for overloaded method names; use typed rewrite rules. `.Rename` lists `x.method()` calls as notes instead of editing them: fix those by hand.
+- **Do not use global string replace** for overloaded method names; use typed rewrite rules. `.Rename` never edits `x.method()` calls: fix those by hand or with a `.Replace` rule.
 - **Do not mix unrelated refactors** into a version-bump commit. Keep migration PRs atomic and reversible.
 
 ## Verification Loop
