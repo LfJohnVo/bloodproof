@@ -132,6 +132,14 @@ def check_placeholders(errors: list[str]) -> None:
                 errors.append(f"Unresolved placeholder '{marker}' found in {path.relative_to(ROOT)}")
 
 
+def toolchain_jobs_with_write(text: str) -> list[str]:
+    """Jobs that run a downloaded Blood toolchain while holding a write permission."""
+    jobs = re.split(r"^  (?=[\w-]+:\s*$)", text.partition("\njobs:\n")[2], flags=re.MULTILINE)
+    return [
+        job.partition(":")[0] for job in jobs if "install-blood-ci.sh" in job and re.search(r":\s*write\b", job)
+    ]
+
+
 def check_workflows(errors: list[str]) -> None:
     wf_dir = ROOT / ".github" / "workflows"
     if not wf_dir.is_dir():
@@ -149,6 +157,8 @@ def check_workflows(errors: list[str]) -> None:
             errors.append(f"{rel} must declare top-level 'permissions: {{}}'.")
         if "write-all" in text:
             errors.append(f"{rel} must not use 'write-all' permissions.")
+        for job in toolchain_jobs_with_write(text):
+            errors.append(f"{rel}: job '{job}' runs a downloaded toolchain, so it must not hold a write permission.")
         for lineno, line in enumerate(text.splitlines(), start=1):
             match = PINNED_USES_RE.match(line)
             if not match:

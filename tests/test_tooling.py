@@ -474,6 +474,24 @@ class ValidateOpenSpecTests(unittest.TestCase):
             self.assertIn("permissions: {}", joined)
             self.assertIn("not pinned to a 40-char commit SHA", joined)
 
+    def test_job_that_runs_a_downloaded_toolchain_may_not_hold_a_write_token(self) -> None:
+        workflow = (
+            "permissions: {}\n"
+            "jobs:\n"
+            "  verify:\n"
+            "    permissions:\n"
+            "      contents: read\n"
+            "    steps:\n"
+            '      - run: bash scripts/install-blood-ci.sh "$VER" "$HOME/.blood"\n'
+            "  report:\n"
+            "    permissions:\n"
+            "      contents: write\n"
+            "    steps:\n"
+            "      - run: gh pr create\n"
+        )
+        self.assertEqual(vo.toolchain_jobs_with_write(workflow), [])
+        self.assertEqual(vo.toolchain_jobs_with_write(workflow.replace("contents: read", "issues: write")), ["verify"])
+
     def test_check_openspec_validates_multiple_changes(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
