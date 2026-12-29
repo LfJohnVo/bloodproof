@@ -38,11 +38,15 @@ def sha256_file(path: Path) -> str:
 
 def sha256_dir(directory: Path) -> str:
     h = hashlib.sha256()
-    for path in sorted(p for p in directory.rglob("*") if p.is_file()):
-        rel = path.relative_to(directory).as_posix()
+    entries = sorted(
+        (p.relative_to(directory).as_posix(), p)
+        for p in directory.rglob("*")
+        if p.is_file()
+    )
+    for rel, path in entries:
         h.update(rel.encode("utf-8"))
         h.update(b"\0")
-        h.update(path.read_bytes())
+        h.update(path.read_bytes().replace(b"\r\n", b"\n"))
         h.update(b"\0")
     return h.hexdigest()
 
