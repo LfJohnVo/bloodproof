@@ -585,7 +585,9 @@ class ValidateOpenSpecTests(unittest.TestCase):
             "    steps:\n"
             "      - run: gh pr create\n"
         )
-        self.assertEqual(vo.toolchain_jobs_with_write(workflow), [])
+        for readonly in ("contents: read", "contents: read # not issues: write", "# issues: write\n      contents: read"):
+            with self.subTest(readonly=readonly):
+                self.assertEqual(vo.toolchain_jobs_with_write(workflow.replace("contents: read", readonly)), [])
         for granted in (
             "issues: write",
             'issues: "write"',
