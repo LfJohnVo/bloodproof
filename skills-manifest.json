@@ -84,8 +84,8 @@
       "verified_blood_version": "v0.0.26",
       "path": "skills/blood-migration",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-migration",
-      "tokens": 1439,
-      "sha256": "7b066f5bbac3f250c53e57b2ad55637e87878c537efce5f81834310c01cff012",
+      "tokens": 1458,
+      "sha256": "a915bb8389b5b83927c6f08fa93770beef45199bf15c180d7f9ce895175cb6de",
       "sig_anchors": [
         "std.sys.Fs",
         "std.sys.MemFs",

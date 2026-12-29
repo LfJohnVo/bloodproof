@@ -29,7 +29,7 @@ metadata:
 
 1. **Diff signatures before editing code.** Run `scripts/compare-sigs.sh` (or `blood map --sig`) to list exact removals and type changes between the old and target toolchains.
 2. **Classify every break into one of three buckets:** mechanical rename (`.Rename` rule), capability grant shift (`package.blood` `caps`), or behavioral/signature redesign (manual adapter update).
-3. **Update the lockfile, then rewrite.** Run `blood pkg update` first: a stale `package.lock` fails even the preview. Then prefer `blood rewrite --to X.Y.Z` over regex edits; it previews until you pass `--apply`.
+3. **Update the lockfile, then rewrite.** Run `blood pkg update` first: a stale `package.lock` fails even the preview. Then prefer `blood rewrite --to X.Y.Z` over regex edits; it previews until you pass `--apply`. Your own `.Replace` rules go before all of this, on the old toolchain.
 4. **Update `package.blood` with minimal grants.** Add only the exact capability (`.Fs`, `.Net`, `.Clock`, `.Stdio`) required by the migrated call site; never grant broad defaults.
 5. **Preserve checked failure rows and `v0.0.26` syntax.** Put `needs { ... } fails { ... }` after `-> T`, write `let x = ...` (no `let mut`), and keep `pub`/`priv` explicit.
 6. **Merge the version bump last.** Commit the new `toolchain:` pin and `package.lock` only once `blood check`, `blood lint`, and `blood test` exit `0` across all packages.
