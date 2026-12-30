@@ -17,6 +17,11 @@ Bloodproof (formerly `type-o`) gives coding agents four [Agent Skills](https://a
 
 Blood is pre-alpha and ships a new release almost every day, so advice about it goes stale fast. Hence the name: every `std` or package symbol a skill names is checked against the compiler's own signature files, and every Blood snippet comes from an example package in this repository that CI compiles, lints, and tests on a pinned release.
 
+Bloodproof in 30 seconds, with sound. The video has fast cuts and flashing colors.
+
+<!-- markdownlint-disable-next-line MD034 -->
+https://github.com/user-attachments/assets/662a7939-9971-4e03-a96a-f1133d006f54
+
 ## Install
 
 ```bash
