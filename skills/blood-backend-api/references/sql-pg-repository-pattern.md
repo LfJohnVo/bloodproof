@@ -16,14 +16,16 @@ Keep persistence strongly typed, injection-proof, and swappable for deterministi
 | Package | `caps` it declares |
 | :--- | :--- |
 | `sql` | `.Clock` |
-| `sql.sqlite` | `.Clock`, `.Fs`, `.Stdio` |
+| `sql.sqlite` | `.Clock`, `.Fs`, `.Random`, `.Stdio` |
 | `pg`, `sql.pg` | `.Clock`, `.Fs`, `.Net`, `.Random` |
 
 Confirm them for your toolchain with `blood pkg search sql`. Widen your own `caps` to cover them first: until then `blood pkg add sql.sqlite` stops with `cannot grant`. After that it prints the `Dep` and `Grant` entries to copy into `package.blood`; then run `blood pkg lock`. [package.blood](../examples/orders-http-sqlite/package.blood) shows the finished result.
 
+Since `v0.0.27`, the program picks its TLS and cryptography. `sql.pg.Open` and `sql.pg.Pooled` need `tls.Tls` and `crypto.Crypto`, and `http.Client.Live` needs `tls.Tls`. Provide them in `main` or the test: `tls.Unaudited` is the pure-Blood backend, `tls.openssl.Live` uses OpenSSL, and `tls.Disabled` refuses every handshake, for plain-text connections only. A package that names `tls.Tls` also needs its own `Dep` on `tls`.
+
 ## Test Doubles
 
-- `sql.sqlite.Memory` runs the real SQL against a fresh in-memory database. Prefer it: it catches wrong column names and broken statements.
+- `sql.sqlite.Memory` runs the real SQL against a fresh in-memory database. Since `v0.0.27` it needs `std.sys.Random` besides `std.sys.Clock`: provide `std.sys.Random.Fixed`. Prefer it: it catches wrong column names and broken statements.
 - `sql.Recorder(dialect)` records every call, for tests about which statements were sent.
 - An in-memory layer of your own service keeps handler tests independent of SQL.
 

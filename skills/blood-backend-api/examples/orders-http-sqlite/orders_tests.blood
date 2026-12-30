@@ -7,7 +7,7 @@ priv fn create_schema() needs { sql.Db } fails { sql.Error } {
 }
 
 test "a placed order can be read back through the typed client" {
-    provide { std.sys.Clock.Test, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
+    provide { std.sys.Clock.Test, std.sys.Random.Fixed, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
         create_schema()?
         let api = Orders.Http.Client { base: "http://local" }
         let placed = api.place(Order.Draft { customer: "ada", total_cents: 1990 })?
@@ -17,7 +17,7 @@ test "a placed order can be read back through the typed client" {
 }
 
 test "SQL inside a customer name is stored as text" {
-    provide { std.sys.Clock.Test, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
+    provide { std.sys.Clock.Test, std.sys.Random.Fixed, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
         create_schema()?
         let api = Orders.Http.Client { base: "http://local" }
         let name = "x'); DROP TABLE orders; --"
@@ -27,7 +27,7 @@ test "SQL inside a customer name is stored as text" {
 }
 
 test "client mistakes get a 4xx status" {
-    provide { std.sys.Clock.Test, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
+    provide { std.sys.Clock.Test, std.sys.Random.Fixed, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
         create_schema()?
         let json = "Content-Type: application/json"
         assert http.call(.Get, "/orders/99").status == 404
@@ -37,7 +37,7 @@ test "client mistakes get a 4xx status" {
 }
 
 test "a database failure answers 500 without SQL text" {
-    provide { std.sys.Clock.Test, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
+    provide { std.sys.Clock.Test, std.sys.Random.Fixed, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
         // The schema was never created, so the query fails.
         let answer = http.call_req(http.TestReq.get("/orders/1"))
         assert answer.status == 500

@@ -56,7 +56,7 @@ This test, from [`orders_tests.blood`](skills/blood-backend-api/examples/orders-
 
 ```blood
 test "a placed order can be read back through the typed client" {
-    provide { std.sys.Clock.Test, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
+    provide { std.sys.Clock.Test, std.sys.Random.Fixed, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
         create_schema()?
         let api = Orders.Http.Client { base: "http://local" }
         let placed = api.place(Order.Draft { customer: "ada", total_cents: 1990 })?
@@ -125,12 +125,12 @@ All the Blood code lives in those example packages, each with its own manifest, 
 <!-- BLOOD_COMPAT_MATRIX:START -->
 | Skill | Status | Verified Blood | `.blood` Examples | `SKILL.md` Budget | `.sig` Anchors |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.26` | 3 | 1494 / 1800 tok | 21 |
-| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1472 / 1800 tok | 17 |
-| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.26` | 2 | 1458 / 1800 tok | 7 |
-| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.26` | 3 | 1474 / 1800 tok | 7 |
+| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.27` | 3 | 1506 / 1800 tok | 26 |
+| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.27` | 2 | 1472 / 1800 tok | 17 |
+| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.27` | 2 | 1458 / 1800 tok | 7 |
+| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.27` | 3 | 1499 / 1800 tok | 7 |
 
-> **Pinned baseline:** `v0.0.26` · **Last matrix sync (UTC):** `2026-12-29T04:25:56Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)
+> **Pinned baseline:** `v0.0.27` · **Last matrix sync (UTC):** `2026-12-30T04:38:56Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)
 <!-- BLOOD_COMPAT_MATRIX:END -->
 
 ## How the skills stay correct

@@ -24,7 +24,7 @@ Blood enforces least-privilege host access in `package.blood` through the `caps`
 ## Dependencies
 
 1. A direct dependency gets at most the capabilities in its `Dep { caps: [...] }`, and your own `caps` is the ceiling for all of them.
-2. A transitive dependency that touches the host needs a `Grant { via: ["direct", "transitive"], caps: [...] }` in your manifest.
+2. A transitive dependency that touches the host needs a `Grant { via: ["direct", "transitive"], source: .Blood, caps: [...] }` in your manifest. `source` is required since `v0.0.27`, and `v0.0.26` rejects it.
 3. Put test-only packages in `test_deps`: projects that depend on yours never fetch them.
 4. Widen your own `caps` before adding a package, because `blood pkg add NAME` stops with `cannot grant` when it needs more than you declare. After that it prints the `Dep` and `Grant` entries to add and leaves `package.blood` as it was: copy them in and run `blood pkg lock`. The `--caps` flag covers only the direct dependency.
 

@@ -8,7 +8,7 @@ metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/type-o
   version: "0.2.0"
-  verified-blood-version: "v0.0.26"
+  verified-blood-version: "v0.0.27"
   token-budget: "1800"
   sig-anchors: "verify,verify.Model,verify.Proof,verify.breaks,std.Tape,std.Option,std.Vec"
   examples: "examples/lease-model-checked,examples/bounded-queue-verified,examples/lease-lock-protocol"
@@ -69,6 +69,8 @@ test "the invariant catches a client that skips the guard" {
 blood pkg add verify --test   # in your own package
 cd examples/lease-model-checked && blood pkg fetch && blood check && blood lint && blood test
 ```
+
+On another Blood release, run `blood pkg update` first: a lock belongs to one release.
 
 Read the reported trace or `rerun:` command, then fix the transition or guard at its root cause.
 
