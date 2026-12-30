@@ -41,6 +41,10 @@ vo = load_module("validate_openspec_test_mod", SCRIPTS_DIR / "validate-openspec.
 doc = load_module("doctor_test_mod", SCRIPTS_DIR / "doctor.py")
 
 
+# The fields that every example declares before its `caps`.
+IDENTITY = 'name: "basic", version: "0.1.0", toolchain: "0.0.26"'
+
+
 def make_skill(root: Path, **files: str) -> Path:
     """Write a minimal skill that passes validation, then overwrite or add `files`.
 
@@ -67,7 +71,7 @@ def make_skill(root: Path, **files: str) -> Path:
             "---\n"
             f"{sections}\n\nVerify with `blood map --sig std.sys`.\n{files.pop('body', '')}"
         ),
-        "examples/basic/package.blood": 'Package { name: "basic", caps: [] }\n',
+        "examples/basic/package.blood": f'Package {{ {IDENTITY}, caps: [] }}\n',
         "examples/basic/basic_tests.blood": 'test "ok" {\n    let total = 1 + 1\n    assert total == 2\n}\n',
     }
     contents.update({key.replace("__", "/"): text for key, text in files.items()})
@@ -134,11 +138,28 @@ class ValidateSkillsTests(unittest.TestCase):
         ):
             with self.subTest(manifest=manifest):
                 self.assertIn("explicit 'caps'", skill_errors(**{"examples/basic/package.blood": manifest}))
-        url_first = 'Package { homepage: "https://example.test", name: "basic", caps: [] }\n'
+        url_first = f'Package {{ homepage: "https://example.test", {IDENTITY}, caps: [] }}\n'
         self.assertEqual(skill_errors(**{"examples/basic/package.blood": url_first}), "")
 
+    def test_example_manifest_must_declare_its_version_and_pin_the_verified_toolchain(self) -> None:
+        version, pin = 'version: "0.1.0"', 'toolchain: "0.0.26"'
+        for fields, reported in (
+            (pin, "declare a 'version'"),
+            (f'version: "", {pin}', "declare a 'version'"),
+            (f'{pin}, deps: [Dep {{ name: "core", {version} }}]', "declare a 'version'"),
+            (version, 'pin `toolchain: "0.0.26"`'),
+            (f'{version}, toolchain: "0.0.25"', 'pin `toolchain: "0.0.26"`'),
+            (f'{version} // {pin}\n', 'pin `toolchain: "0.0.26"`'),
+            (f'{version}, description: "toolchain: 0.0.26"', 'pin `toolchain: "0.0.26"`'),
+        ):
+            with self.subTest(fields=fields):
+                manifest = f'Package {{ name: "basic", caps: [], {fields} }}\n'
+                errors = skill_errors(**{"examples/basic/package.blood": manifest})
+                self.assertIn(reported, errors)
+                self.assertEqual(len(errors.splitlines()), 1)
+
     def test_fetched_dependency_requires_lockfile(self) -> None:
-        manifest = 'Package { name: "basic", caps: [], test_deps: [Dep { name: "verify", source: .Blood }] }\n'
+        manifest = f'Package {{ {IDENTITY}, caps: [], test_deps: [Dep {{ name: "verify", source: .Blood }}] }}\n'
         files = {"examples/basic/package.blood": manifest}
         self.assertIn("package.lock", skill_errors(**files))
         files["examples/basic/package.lock"] = "Lock {}\n"
@@ -515,6 +536,10 @@ class CompatMatrixTests(unittest.TestCase):
             proc = subprocess.run(bump, cwd=root, capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual((root / "BLOOD_VERSION").read_text(encoding="utf-8"), "v9.9.9\n")
+            manifests = [path.read_text(encoding="utf-8") for path in root.glob("skills/*/examples/*/package.blood")]
+            self.assertTrue(manifests)
+            for manifest in manifests:
+                self.assertEqual(re.findall(r'^ *toolchain: "(.*)"$', manifest, re.MULTILINE), ["9.9.9"], manifest)
 
     def test_inject_readme_matrix_requires_markers(self) -> None:
         with self.assertRaises(ValueError):
@@ -695,6 +720,20 @@ class ShellScriptTests(unittest.TestCase):
         ):
             with self.subTest(lock=lock, args=args):
                 self.assertEqual(self.run_examples(*args, lock=lock), (0, expected, "pass"))
+
+    def test_example_runner_moves_the_toolchain_pin_only_with_the_locks(self) -> None:
+        for args, pin in (((), "0.0.25"), (("--update-locks",), "0.0.26")):
+            with self.subTest(args=args):
+                root = self.workspace()
+                manifest = 'Package {\n    name: "basic"\n    version: "0.0.1"\n    toolchain: "0.0.25"\n    caps: []\n}\n'
+                skill = make_skill(root / "skills", **{"examples/basic/package.blood": manifest})
+                (root / "scripts").mkdir()
+                shutil.copy(SCRIPTS_DIR / "validate-skills.py", root / "scripts")
+                blood = '[ "$1" != "--version" ] || echo "blood 0.0.26 (#de7e0ab5, store vintage #b6a0044a)"'
+                rc, output, _ = self.run_script(root, "scripts/run-blood-examples.sh", *args, blood=blood)
+                self.assertEqual(rc, 0, output)
+                written = (skill / "examples/basic/package.blood").read_text(encoding="utf-8")
+                self.assertEqual(written, manifest.replace("0.0.25", pin))
 
     def test_example_runner_reports_the_first_failing_step(self) -> None:
         checks = ["check", "lint", "test"]
@@ -921,6 +960,13 @@ class ShellScriptTests(unittest.TestCase):
 
 def files_under(folder: Path) -> dict[str, bytes]:
     return {path.relative_to(folder).as_posix(): path.read_bytes() for path in folder.rglob("*") if path.is_file()}
+
+
+class DriftPullRequestTests(unittest.TestCase):
+    def test_compatibility_pull_request_includes_every_file_that_a_bump_writes(self) -> None:
+        added = re.search(r"git add (BLOOD_VERSION .*)", DRIFT_WATCH)[1].split()
+        for part in ("skills/*/SKILL.md", "skills/*/examples/*/package.blood", "skills/*/examples/*/package.lock"):
+            self.assertIn(part, added)
 
 
 class ReleaseTests(unittest.TestCase):

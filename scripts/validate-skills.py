@@ -256,18 +256,27 @@ def check_anchor_coverage(md_path: Path, text: str, anchors: list[str], errors: 
             errors.append(f"{display_path(md_path)}: `{symbol}` is not covered by metadata.sig-anchors.")
 
 
-def check_example_manifest(ex_dir: Path, errors: list[str]) -> None:
+def check_example_manifest(ex_dir: Path, blood_version: str, errors: list[str]) -> None:
     pkg_file = ex_dir / "package.blood"
     if not pkg_file.is_file():
         errors.append(f"{display_path(ex_dir)}: missing package.blood.")
         return
     # A comment or a string may name a field, and a URL in a string holds `//`.
-    pkg_text = re.sub(r'"(?:\\.|[^"\\\n])*"|//.*', "", pkg_file.read_text(encoding="utf-8"))
+    # Drop comments, and leave each string's position in `strings` in its place.
+    strings: list[str] = []
+
+    def set_aside(match: re.Match[str]) -> str:
+        if match[0].startswith("//"):
+            return ""
+        strings.append(match[0][1:-1])
+        return f'"{len(strings) - 1}"'
+
+    pkg_text = re.sub(r'"(?:\\.|[^"\\\n])*"|//.*', set_aside, pkg_file.read_text(encoding="utf-8"))
     if "Package {" not in pkg_text:
         errors.append(f"{display_path(pkg_file)}: missing 'Package {{' manifest block.")
         return
 
-    # Drop nested Dep/Grant blocks, so only the package's own `caps` counts.
+    # Drop nested Dep/Grant blocks, so only the package's own fields count.
     own_fields = pkg_text.partition("Package {")[2]
     while (reduced := re.sub(r"\{[^{}]*\}", "", own_fields)) != own_fields:
         own_fields = reduced
@@ -276,6 +285,12 @@ def check_example_manifest(ex_dir: Path, errors: list[str]) -> None:
             f"{display_path(pkg_file)}: declare explicit 'caps' (use `caps: []` for none); "
             "a local package without them gets every host capability."
         )
+    own_strings = {key: strings[int(at)] for key, at in re.findall(r'(?<![A-Za-z_])(version|toolchain):\s*"(\d+)"', own_fields)}
+    if not own_strings.get("version"):
+        errors.append(f"{display_path(pkg_file)}: declare a 'version'.")
+    pin = blood_version.removeprefix("v")
+    if own_strings.get("toolchain") != pin:
+        errors.append(f"{display_path(pkg_file)}: pin `toolchain: \"{pin}\"`, the skill's verified-blood-version.")
     if re.search(r"\bsource:\s*\.(Blood|Git)\b", pkg_text) and not (ex_dir / "package.lock").is_file():
         errors.append(f"{display_path(ex_dir)}: fetched dependencies need a committed package.lock (`blood pkg lock`).")
 
@@ -400,7 +415,7 @@ def validate_skill(
             if not ex_dir.is_dir():
                 errors.append(f"{display_path(skill_md)}: example directory '{ex}' does not exist.")
                 continue
-            check_example_manifest(ex_dir, errors)
+            check_example_manifest(ex_dir, str(meta.get("verified-blood-version", "")), errors)
             sources = (bf.read_text(encoding="utf-8") for bf in ex_dir.rglob("*.blood"))
             if not any(re.search(r'^\s*test\s+"', text, flags=re.MULTILINE) for text in sources):
                 errors.append(f"{display_path(ex_dir)}: no executable 'test \"...\"' blocks found.")

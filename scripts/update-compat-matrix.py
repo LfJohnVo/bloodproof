@@ -242,6 +242,11 @@ def bump_blood_version(old_ver: str, new_ver: str) -> None:
         )
         if updated != txt:
             skill_md.write_text(updated, encoding="utf-8", newline="\n")
+    for manifest in sorted(SKILLS_DIR.glob("*/examples/*/package.blood")):
+        txt = manifest.read_text(encoding="utf-8")
+        updated = re.sub(r'^(\s*toolchain:\s*")[^"]+(")', rf"\g<1>{new_ver[1:]}\g<2>", txt, flags=re.MULTILINE)
+        if updated != txt:
+            manifest.write_text(updated, encoding="utf-8", newline="\n")
 
 
 def main() -> int:
@@ -249,7 +254,7 @@ def main() -> int:
     parser.add_argument("--check", action="store_true", help="Verify artifacts match without writing.")
     parser.add_argument("--results", type=Path, default=None, help="Optional verification-results.json path.")
     parser.add_argument("--sig-dir", type=Path, default=None, help="Optional share/skill directory for SHA-256.")
-    parser.add_argument("--bump-blood-version", default=None, help="Atomically bump BLOOD_VERSION, openspec/project.md, and SKILL.md verified-blood-version.")
+    parser.add_argument("--bump-blood-version", default=None, help="Atomically bump BLOOD_VERSION, openspec/project.md, SKILL.md verified-blood-version, and the toolchain pin of every example.")
     parser.add_argument("--touch-timestamp", action="store_true", help="Force updating verified_at_utc.")
     args = parser.parse_args()
 
