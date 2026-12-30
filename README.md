@@ -1,3 +1,10 @@
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.svg">
+    <img alt="Bloodproof" src="docs/assets/logo-light.svg" width="840">
+  </picture>
+</p>
+
 # Bloodproof: tested agent skills for the Blood programming language
 
 [![Verified Blood Toolchain](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/LfJohnVo/bloodproof/main/badges/blood-compat.json)](compatibility.json)
