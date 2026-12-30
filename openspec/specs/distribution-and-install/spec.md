@@ -72,3 +72,8 @@ The repository MUST provide both `scripts/install.sh` (POSIX) and `scripts/insta
 
 - **WHEN** a `SKILL.md` is modified without regenerating `skills-manifest.json`, `compatibility.json`, `badges/blood-compat.json`, and `README.md`
 - **THEN** `scripts/update-compat-matrix.py --check` MUST fail with exit code `1`.
+
+#### Scenario: Running an example leaves the manifest current
+
+- **WHEN** an example writes files that `.gitignore` leaves out, such as its database or its built program
+- **THEN** the skill's `sha256` MUST stay the same and `scripts/update-compat-matrix.py --check` MUST pass.

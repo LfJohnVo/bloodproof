@@ -538,6 +538,19 @@ class CompatMatrixTests(unittest.TestCase):
             (b / "ref.md").write_bytes(b"hello\r\n")
             self.assertEqual(ucm.sha256_dir(a), ucm.sha256_dir(b))
 
+    def test_running_an_example_does_not_change_the_skill_hash(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            skill = Path(tmp)
+            (skill / "SKILL.md").write_text("text\n", encoding="utf-8")
+            before = ucm.sha256_dir(skill)
+            example = skill / "examples" / "orders"
+            (example / "target").mkdir(parents=True)
+            for left_behind in ("orders.db", "orders.db-wal", "orders-api", "target/main.o"):
+                (example / left_behind).write_bytes(b"")
+            self.assertEqual(ucm.sha256_dir(skill), before)
+            (example / "main.blood").write_bytes(b"")
+            self.assertNotEqual(ucm.sha256_dir(skill), before)
+
 
 class ValidateOpenSpecTests(unittest.TestCase):
     def test_check_workflows_rejects_unpinned_action_and_missing_permissions(self) -> None:
