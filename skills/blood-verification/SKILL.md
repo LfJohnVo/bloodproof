@@ -8,7 +8,7 @@ metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/type-o
   version: "0.2.0"
-  verified-blood-version: "v0.0.26"
+  verified-blood-version: "v0.0.27"
   token-budget: "1800"
   sig-anchors: "verify,verify.Model,verify.Proof,verify.breaks,std.Tape,std.Option,std.Vec"
   examples: "examples/lease-model-checked,examples/bounded-queue-verified,examples/lease-lock-protocol"

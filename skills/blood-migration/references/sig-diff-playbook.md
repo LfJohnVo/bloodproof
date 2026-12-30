@@ -13,7 +13,7 @@ Blood ships version-matched interface summaries, `std.sig` and `pkg.sig`, in `sh
 
 ```bash
 blood toolchain list
-bash scripts/compare-sigs.sh ~/.blood/toolchains/v0.0.25/share/skill ~/.blood/toolchains/v0.0.26/share/skill > /tmp/sig.diff
+bash scripts/compare-sigs.sh ~/.blood/toolchains/v0.0.26/share/skill ~/.blood/toolchains/v0.0.27/share/skill > /tmp/sig.diff
 grep -E '^[-+].*(std\.num|http\.Status)' /tmp/sig.diff
 ```
 

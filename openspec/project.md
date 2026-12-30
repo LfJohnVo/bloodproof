@@ -25,7 +25,7 @@ Every skill in `type-o` focuses strictly on high-leverage failure modes where co
 
 ## Tech Stack
 
-- **Target Language:** Blood `v0.0.26` (`x86-64-v3` with automatic `BLOOD_CPU=generic` fallback, `glibc >= 2.27`, `Clang >= 16`)
+- **Target Language:** Blood `v0.0.27` (`x86-64-v3` with automatic `BLOOD_CPU=generic` fallback, `glibc >= 2.27`, `Clang >= 16`)
 - **Tooling Runtime:** Python 3.12+ (100% standard library, zero `pip` dependencies), POSIX Bash, and PowerShell 5.1+
 - **CI/CD Platform:** GitHub Actions on `ubuntu-24.04` x86-64 with 40-char commit SHA pinning and minimal permissions
 - **Release Automation:** Conventional Commits + Release Please + SLSA build provenance attestations
@@ -42,7 +42,7 @@ Every skill in `type-o` focuses strictly on high-leverage failure modes where co
 
 ## Blood Version Support Policy
 
-- Policy: **Rolling Latest Verified** pinned in root `BLOOD_VERSION` (baseline: `v0.0.26`).
+- Policy: **Rolling Latest Verified** pinned in root `BLOOD_VERSION` (baseline: `v0.0.27`).
 - `main` only advances `BLOOD_VERSION` when **all** skills pass signature anchor checks, `blood check`, and `blood test`.
 - On breaking upstream releases, `main` remains pinned to the last green version while `blood-drift-watch.yml` opens or updates a single idempotent `blood-drift` Issue and Draft PR.
 - Historical compatibility is preserved via Git release tags on `https://github.com/LfJohnVo/type-o/releases`.

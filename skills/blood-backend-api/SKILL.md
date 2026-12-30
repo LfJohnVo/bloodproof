@@ -2,13 +2,13 @@
 name: blood-backend-api
 description: Build typed, observable Blood HTTP and SQL services with pkg/http, pkg/sql, pkg/pg, pkg/otel, and std.json. Use when designing APIs, repository layers, telemetry wrappers, or in-process tests.
 license: MIT
-compatibility: Requires Blood toolchain v0.0.26+ (blood check, blood lint, blood test, blood pkg). CI verifies on Linux x86-64.
+compatibility: Requires Blood toolchain v0.0.27+ (blood check, blood lint, blood test, blood pkg). CI verifies on Linux x86-64.
 allowed-tools: Read Glob Grep Bash
 metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/type-o
   version: "0.2.0"
-  verified-blood-version: "v0.0.26"
+  verified-blood-version: "v0.0.27"
   token-budget: "1800"
   sig-anchors: "http,http.Status,http.Call.Loopback,sql,sql.Db,sql.sqlite.Memory,pg,otel,std.Json,std.Log,std.Malformed,std.NotFound,std.Overflow,std.SecureMap,std.bytes.of_str,std.json,std.json.Cursor,std.sys.Clock,std.sys.Host,std.sys.IoError,std.sys.Random"
   examples: "examples/orders-http-sqlite,examples/observable-order-api,examples/json-cursor-router"
@@ -32,11 +32,11 @@ metadata:
 3. **Bind SQL values with the `sql"..."` literal.** `sql"... WHERE id = $id"` sends `id` as a parameter; the same text in a plain string pastes it into the statement.
 4. **Compose observability via forwarding layers.** Add `layer S.Observed: S needs { S, std.sys.Clock } { ... .. }` instead of editing business logic.
 5. **Keep request data away from traps.** An overflow or a bad index exits the whole server process. Use `checked_add` and `v.get(i)?`.
-6. **Test in-process.** Provide `sql.sqlite.Memory`, `http.Call.Loopback`, and `std.sys.Clock.Test`: no ports, no daemons.
+6. **Test in-process.** Provide `sql.sqlite.Memory`, `http.Call.Loopback`, `std.sys.Clock.Test`, and `std.sys.Random.Fixed`.
 
 ## Canonical Pattern
 
-A typed service from [orders.blood](examples/orders-http-sqlite/orders.blood), which also holds its SQL layer:
+From [orders.blood](examples/orders-http-sqlite/orders.blood), which also holds the SQL layer:
 
 ```blood
 @derive(http.Api)
@@ -54,7 +54,7 @@ Its test, from [orders_tests.blood](examples/orders-http-sqlite/orders_tests.blo
 
 ```blood
 test "a placed order can be read back through the typed client" {
-    provide { std.sys.Clock.Test, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
+    provide { std.sys.Clock.Test, std.sys.Random.Fixed, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
         create_schema()?
         let api = Orders.Http.Client { base: "http://local" }
         let placed = api.place(Order.Draft { customer: "ada", total_cents: 1990 })?

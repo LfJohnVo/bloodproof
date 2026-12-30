@@ -8,7 +8,7 @@ metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/type-o
   version: "0.2.0"
-  verified-blood-version: "v0.0.26"
+  verified-blood-version: "v0.0.27"
   token-budget: "1800"
   sig-anchors: "std.sys.Fs,std.sys.MemFs,std.sys.IoError,std.Malformed,std.Overflow,std.num.parse_u64,std.num.clamp"
   examples: "examples/api-upgrade-fixture,examples/config-kv-rewrite"
@@ -20,7 +20,7 @@ metadata:
 
 ## When to Use & Prerequisite
 
-- Upgrading a Blood project between `anomalyco/blood` pre-alpha releases (e.g., `v0.0.25` -> `v0.0.26`).
+- Upgrading a Blood project between `anomalyco/blood` pre-alpha releases (e.g., `v0.0.26` -> `v0.0.27`).
 - Resolving compiler errors caused by renamed or changed entries in `std.sig` or `pkg.sig`.
 - Responding to an automated `blood-drift` Issue or Draft PR.
 - **Prerequisite:** Install the target toolchain, then read its `UPGRADE.md` and `api-diff.txt` in `~/.blood/toolchains/v<X.Y.Z>/share/migrations/` before editing any source file.
@@ -31,7 +31,7 @@ metadata:
 2. **Classify every break into one of three buckets:** mechanical rename (`.Rename` rule), capability grant shift (`package.blood` `caps`), or behavioral/signature redesign (manual adapter update).
 3. **Update the lockfile, then rewrite.** Run `blood pkg update` first: a stale `package.lock` fails even the preview. Then prefer `blood rewrite --to X.Y.Z` over regex edits; it previews until you pass `--apply`. Your own `.Replace` rules go before all of this, on the old toolchain.
 4. **Update `package.blood` with minimal grants.** Add only the exact capability (`.Fs`, `.Net`, `.Clock`, `.Stdio`) required by the migrated call site; never grant broad defaults.
-5. **Preserve checked failure rows and `v0.0.26` syntax.** Put `needs { ... } fails { ... }` after `-> T`, write `let x = ...` (no `let mut`), and keep `pub`/`priv` explicit.
+5. **Preserve checked failure rows and `v0.0.27` syntax.** Put `needs { ... } fails { ... }` after `-> T`, write `let x = ...` (no `let mut`), and keep `pub`/`priv` explicit.
 6. **Merge the version bump last.** Commit the new `toolchain:` pin and `package.lock` only once `blood check`, `blood lint`, and `blood test` exit `0` across all packages.
 
 ## Canonical Pattern
@@ -59,7 +59,7 @@ priv fn load_timeout_ms(path: str) -> u64 needs { std.sys.Fs } fails { std.sys.I
 ## Verification Loop
 
 ```bash
-bash scripts/compare-sigs.sh ~/.blood/toolchains/v0.0.25/share/skill ~/.blood/toolchains/v0.0.26/share/skill > /tmp/sig.diff
+bash scripts/compare-sigs.sh ~/.blood/toolchains/v0.0.26/share/skill ~/.blood/toolchains/v0.0.27/share/skill > /tmp/sig.diff
 cd examples/api-upgrade-fixture
 blood map --sig 'std.num.*'
 blood check && blood lint && blood test
