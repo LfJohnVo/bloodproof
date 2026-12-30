@@ -72,7 +72,7 @@ def check_openspec(errors: list[str]) -> None:
         errors.append("Missing openspec/project.md.")
     else:
         content = read_utf8(project_md)
-        for token in ("LfJohnVo/type-o", "https://github.com/LfJohnVo/type-o", blood_version):
+        for token in ("LfJohnVo/bloodproof", "https://github.com/LfJohnVo/bloodproof", blood_version):
             if token not in content:
                 errors.append(f"openspec/project.md must reference '{token}'.")
 

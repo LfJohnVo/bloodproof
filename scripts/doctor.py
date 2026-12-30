@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Run all local governance, skill, drift, manifest, and unit checks for LfJohnVo/type-o."""
+"""Run all local governance, skill, drift, manifest, and unit checks for LfJohnVo/bloodproof."""
 
 from __future__ import annotations
 
@@ -40,7 +40,7 @@ def main() -> int:
             if proc.stderr.strip():
                 print(proc.stderr.strip())
 
-    print("\nLfJohnVo/type-o Doctor Summary")
+    print("\nLfJohnVo/bloodproof Doctor Summary")
     print("=" * 56)
     for label, ok, elapsed in results:
         tag = "PASS" if ok else "FAIL"

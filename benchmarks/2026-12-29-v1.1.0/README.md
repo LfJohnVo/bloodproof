@@ -2,6 +2,8 @@
 
 **No difference found.** On 2026-12-29, Claude Sonnet solved all 20 tasks with Blood's own `blood` skill alone, and all 20 with the four `type-o` skills added. The tasks were too easy to separate the two setups, so this doesn't show that the skills help, or that they don't.
 
+The project is called Bloodproof now. It was `type-o` at the time, and the files here keep that name.
+
 | Area | Blood's skill only (`base`) | With `type-o` v1.1.0 |
 | :--- | :---: | :---: |
 | Migration | 5/5 | 5/5 |

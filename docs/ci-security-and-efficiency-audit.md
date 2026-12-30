@@ -1,4 +1,4 @@
-# CI Security Hardening & Efficiency Audit (`LfJohnVo/type-o`)
+# CI Security Hardening & Efficiency Audit (`LfJohnVo/bloodproof`)
 
 Audit produced using `github-actions-hardening` and `github-actions-efficiency` methodology against live runs on `ubuntu-24.04` x86-64. Controls updated on 2026-12-29 for change `005-skill-accuracy-and-discoverability`; the timings in section 2 are from the original audit.
 
@@ -40,8 +40,8 @@ Audit produced using `github-actions-hardening` and `github-actions-efficiency` 
 
 | Run | Cache State | `OpenSpec, Skill Tokens & Lint` | `Verify .blood Examples & .sig Anchors` | Parallel Wall-Clock |
 | :--- | :--- | :---: | :---: | :---: |
-| [`52437405826`](https://github.com/LfJohnVo/type-o/actions/runs/52437405826) | Cold (downloaded & cached Blood `0.0.26`) | 5s *(failed before lint on manifest SHA sort)* | **20s** *(includes tarball download, SHA-256 verify & cache save)* | ~21s |
-| [`52437575172`](https://github.com/LfJohnVo/type-o/actions/runs/52437575172) | **Warm** (`Install pinned Blood toolchain` skipped) | **7s** *(incl. `markdownlint-cli2` + `lychee`)* | **16s** *(incl. `.sig` check, `blood check/lint/test` on 4 pkgs)* | **17s** |
+| [`52437405826`](https://github.com/LfJohnVo/bloodproof/actions/runs/52437405826) | Cold (downloaded & cached Blood `0.0.26`) | 5s *(failed before lint on manifest SHA sort)* | **20s** *(includes tarball download, SHA-256 verify & cache save)* | ~21s |
+| [`52437575172`](https://github.com/LfJohnVo/bloodproof/actions/runs/52437575172) | **Warm** (`Install pinned Blood toolchain` skipped) | **7s** *(incl. `markdownlint-cli2` + `lychee`)* | **16s** *(incl. `.sig` check, `blood check/lint/test` on 4 pkgs)* | **17s** |
 
 ### Applied Optimizations
 

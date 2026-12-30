@@ -23,8 +23,8 @@ BLOOD_VERSION_PATH = ROOT / "BLOOD_VERSION"
 
 START_MARKER = "<!-- BLOOD_COMPAT_MATRIX:START -->"
 END_MARKER = "<!-- BLOOD_COMPAT_MATRIX:END -->"
-REPO_SLUG = "LfJohnVo/type-o"
-REPO_URL = "https://github.com/LfJohnVo/type-o"
+REPO_SLUG = "LfJohnVo/bloodproof"
+REPO_URL = "https://github.com/LfJohnVo/bloodproof"
 
 _VS_SPEC = importlib.util.spec_from_file_location("validate_skills", Path(__file__).parent / "validate-skills.py")
 assert _VS_SPEC and _VS_SPEC.loader
@@ -228,7 +228,7 @@ def bump_blood_version(old_ver: str, new_ver: str) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Update or verify LfJohnVo/type-o compatibility artifacts.")
+    parser = argparse.ArgumentParser(description="Update or verify LfJohnVo/bloodproof compatibility artifacts.")
     parser.add_argument("--check", action="store_true", help="Verify artifacts match without writing.")
     parser.add_argument("--results", type=Path, default=None, help="Optional verification-results.json path.")
     parser.add_argument("--sig-dir", type=Path, default=None, help="Optional share/skill directory for SHA-256.")

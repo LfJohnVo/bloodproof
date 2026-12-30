@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Zero-dependency PowerShell installer for https://github.com/LfJohnVo/type-o
+    Zero-dependency PowerShell installer for https://github.com/LfJohnVo/bloodproof
 .EXAMPLE
-    .\scripts\install.ps1 -Local -Client all -Target "$env:TEMP\type-o-smoke"
+    .\scripts\install.ps1 -Local -Client all -Target "$env:TEMP\bloodproof-smoke"
 #>
 [CmdletBinding()]
 param(
@@ -15,7 +15,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$RepoUrl = "https://github.com/LfJohnVo/type-o"
+$RepoUrl = "https://github.com/LfJohnVo/bloodproof"
 $TempDir = $null
 
 function Get-ClientDest {
@@ -49,9 +49,9 @@ try {
         $SourceSkills = Join-Path (Split-Path -Parent $PSScriptRoot) "skills"
     }
     else {
-        $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("type-o-" + [Guid]::NewGuid().ToString("N"))
+        $TempDir = Join-Path ([System.IO.Path]::GetTempPath()) ("bloodproof-" + [Guid]::NewGuid().ToString("N"))
         New-Item -ItemType Directory -Path $TempDir | Out-Null
-        $ZipPath = Join-Path $TempDir "type-o.zip"
+        $ZipPath = Join-Path $TempDir "bloodproof.zip"
         if ($Version -eq "main") {
             $DownloadUrl = "$RepoUrl/archive/refs/heads/main.zip"
         }

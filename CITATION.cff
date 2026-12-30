@@ -1,13 +1,13 @@
 cff-version: 1.2.0
 message: "If you use these skills in your work, please cite this repository."
 type: software
-title: "type-o: tested agent skills for the Blood programming language"
+title: "Bloodproof: tested agent skills for the Blood programming language"
 authors:
   - given-names: John
     family-names: Vo
     alias: LfJohnVo
     website: "https://lfjohnvo.vercel.app"
-repository-code: "https://github.com/LfJohnVo/type-o"
+repository-code: "https://github.com/LfJohnVo/bloodproof"
 license: MIT
 version: 1.1.2 # x-release-please-version
 keywords:

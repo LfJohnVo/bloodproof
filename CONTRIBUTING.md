@@ -1,6 +1,6 @@
-# Contributing to `LfJohnVo/type-o`
+# Contributing to `LfJohnVo/bloodproof`
 
-Thank you for contributing to `https://github.com/LfJohnVo/type-o`.
+Thank you for contributing to `https://github.com/LfJohnVo/bloodproof`.
 
 ## Spec-First Contribution Flow
 

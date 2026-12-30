@@ -1,22 +1,23 @@
-# `LfJohnVo/type-o` — Project Context
+# `LfJohnVo/bloodproof` — Project Context
 
 ## Identity
 
 - **Owner / Maintainer:** John Vo (`LfJohnVo`)
-- **Repository:** `type-o`
-- **Canonical URL:** `https://github.com/LfJohnVo/type-o`
+- **Name:** Bloodproof (`type-o` up to `v1.1.2`)
+- **Repository:** `bloodproof`
+- **Canonical URL:** `https://github.com/LfJohnVo/bloodproof`
 - **License:** MIT
 - **Upstream Target:** `anomalyco/blood` (pre-alpha `v0.0.x`, rolling latest verified)
 
 ## Mission
 
-`type-o` is a spec-driven, CI-verified catalog of Agent Skills for the **Blood** systems programming language (`anomalyco/blood`). Unlike static Markdown prompt collections that go stale within days of pre-alpha compiler changes, every skill in `type-o` is anchored to real `share/skill/std.sig` and `share/skill/pkg.sig` symbols and backed by executable `.blood` packages verified continuously against a pinned Blood release in `BLOOD_VERSION`.
+Bloodproof is a spec-driven, CI-verified catalog of Agent Skills for the **Blood** systems programming language (`anomalyco/blood`). Unlike static Markdown prompt collections that go stale within days of pre-alpha compiler changes, every skill in Bloodproof is anchored to real `share/skill/std.sig` and `share/skill/pkg.sig` symbols and backed by executable `.blood` packages verified continuously against a pinned Blood release in `BLOOD_VERSION`.
 
 ## Non-Duplication Boundary
 
-`type-o` **MUST NOT** duplicate basic Blood syntax, primitive types, error operators (`?`, `??`), ownership fundamentals, or introductory CLI usage covered by the official `skills/blood/SKILL.md` shipped with `anomalyco/blood`.
+Bloodproof **MUST NOT** duplicate basic Blood syntax, primitive types, error operators (`?`, `??`), ownership fundamentals, or introductory CLI usage covered by the official `skills/blood/SKILL.md` shipped with `anomalyco/blood`.
 
-Every skill in `type-o` focuses strictly on high-leverage failure modes where coding agents repeatedly stall:
+Every skill in Bloodproof focuses strictly on high-leverage failure modes where coding agents repeatedly stall:
 
 1. `blood-migration`: Deterministic upgrades between `v0.0.x` releases using `std.sig`/`pkg.sig` diffs and `blood rewrite --to`.
 2. `blood-effects-architecture`: Hexagonal/clean architecture isolating typed effects (`needs` / `provide`), `std.sys.MemFs`, `Tasks.Deterministic`, and capability auditing (`.Fs`, `.Net`, `.Clock`, `.Stdio`).
@@ -45,7 +46,7 @@ Every skill in `type-o` focuses strictly on high-leverage failure modes where co
 - Policy: **Rolling Latest Verified** pinned in root `BLOOD_VERSION` (baseline: `v0.0.27`).
 - `main` only advances `BLOOD_VERSION` when **all** skills pass signature anchor checks, `blood check`, and `blood test`.
 - On breaking upstream releases, `main` remains pinned to the last green version while `blood-drift-watch.yml` opens or updates a single idempotent `blood-drift` Issue and Draft PR.
-- Historical compatibility is preserved via Git release tags on `https://github.com/LfJohnVo/type-o/releases`.
+- Historical compatibility is preserved via Git release tags on `https://github.com/LfJohnVo/bloodproof/releases`.
 
 ## Context & Token Budget Policy
 
@@ -58,5 +59,5 @@ Every skill in `type-o` focuses strictly on high-leverage failure modes where co
 1. Every new capability, skill, or workflow change begins with an OpenSpec spec/change update under `openspec/`.
 2. Every symbol referenced by a skill must be listed in `metadata.sig-anchors` and exist in `std.sig` or `pkg.sig`.
 3. Every skill must link to executable `.blood` packages passing `blood check` and `blood test` in headless CI without GPU, UI, or external daemons.
-4. All URLs and metadata must resolve directly to `https://github.com/LfJohnVo/type-o`.
+4. All URLs and metadata must resolve directly to `https://github.com/LfJohnVo/bloodproof`.
 5. All commits follow Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `chore:`, `ci:`).

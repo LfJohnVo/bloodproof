@@ -2,14 +2,14 @@
 
 ## Supported Versions
 
-Only the latest state of `main` and the most recent tagged release on [LfJohnVo/type-o releases](https://github.com/LfJohnVo/type-o/releases) receive security updates.
+Only the latest state of `main` and the most recent tagged release on [LfJohnVo/bloodproof releases](https://github.com/LfJohnVo/bloodproof/releases) receive security updates.
 
 ## Reporting a Vulnerability
 
 If you discover a security vulnerability in any installer script (`scripts/install.sh`, `scripts/install.ps1`), GitHub Actions workflow, validator script, or skill instruction (such as unsafe tool permissions, supply-chain drift, or shell injection):
 
 1. **Do not** open a public issue with exploit details.
-2. Report it privately via [GitHub Security Advisories](https://github.com/LfJohnVo/type-o/security/advisories/new).
+2. Report it privately via [GitHub Security Advisories](https://github.com/LfJohnVo/bloodproof/security/advisories/new).
 3. Include affected file paths, commit SHA or release tag, reproduction steps, and potential impact.
 
 ## Supply-Chain Controls

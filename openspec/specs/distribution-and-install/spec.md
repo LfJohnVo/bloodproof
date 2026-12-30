@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Ensure effortless, reproducible single-command installation of `LfJohnVo/type-o` skills across Antigravity, Claude Code, OpenCode, Cursor, and Codex with verified catalog metadata.
+Ensure effortless, reproducible single-command installation of `LfJohnVo/bloodproof` skills across Antigravity, Claude Code, OpenCode, Cursor, and Codex with verified catalog metadata.
 
 ## Requirements
 
@@ -10,13 +10,25 @@ Ensure effortless, reproducible single-command installation of `LfJohnVo/type-o`
 
 The repository layout MUST expose every skill directly under `skills/<skill-name>/SKILL.md` so standard package managers work with zero configuration.
 
-- `npx skills add LfJohnVo/type-o` and `npx skills add LfJohnVo/type-o --skill <name>` MUST discover all published skills.
-- All documented URLs and install commands MUST resolve directly to `https://github.com/LfJohnVo/type-o`.
+- `npx skills add LfJohnVo/bloodproof` and `npx skills add LfJohnVo/bloodproof --skill <name>` MUST discover all published skills.
+- All documented URLs and install commands MUST resolve directly to `https://github.com/LfJohnVo/bloodproof`.
 
 #### Scenario: Direct skills CLI installation path is valid
 
-- **WHEN** a user runs `npx skills add LfJohnVo/type-o --skill blood-effects-architecture`
+- **WHEN** a user runs `npx skills add LfJohnVo/bloodproof --skill blood-effects-architecture`
 - **THEN** the skill folder contains `SKILL.md`, `references/`, and `examples/` directly at `skills/blood-effects-architecture/`.
+
+### Requirement: Former Name Keeps Working
+
+The repository was called `LfJohnVo/type-o` up to `v1.1.2`. Skills installed under that name, and the installers of those releases, depend on GitHub redirecting it.
+
+- A repository or fork named `type-o` MUST NOT be created under the `LfJohnVo` account, because that ends the redirect.
+- Skill names MUST NOT change when the project's name does.
+
+#### Scenario: Old install command
+
+- **WHEN** a user runs `npx skills add LfJohnVo/type-o`, or an installer from `v1.1.2` or earlier
+- **THEN** GitHub redirects the download, and the skills are installed.
 
 ### Requirement: Zero-Dependency Multi-Agent Installers
 
@@ -53,7 +65,7 @@ The repository MUST provide both `scripts/install.sh` (POSIX) and `scripts/insta
 
 `skills-manifest.json` MUST be generated deterministically by `scripts/update-compat-matrix.py` and include:
 
-- `repository` (`LfJohnVo/type-o`), `catalog_url` (`https://github.com/LfJohnVo/type-o`), `verified_blood_version`, and `generated_at_utc`.
+- `repository` (`LfJohnVo/bloodproof`), `catalog_url` (`https://github.com/LfJohnVo/bloodproof`), `verified_blood_version`, and `generated_at_utc`.
 - For each skill: `name`, `version`, `description`, `path`, `url`, `tokens`, `sha256`, `sig_anchors`, and `examples`.
 
 #### Scenario: Manifest consistency check detects stale metadata

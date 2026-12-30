@@ -6,7 +6,7 @@ compatibility: Requires Blood toolchain v0.0.26+ (blood check, blood test, blood
 allowed-tools: Read Glob Grep Bash
 metadata:
   author: LfJohnVo
-  repository: https://github.com/LfJohnVo/type-o
+  repository: https://github.com/LfJohnVo/bloodproof
   version: "0.2.0"
   verified-blood-version: "v0.0.27"
   token-budget: "1800"

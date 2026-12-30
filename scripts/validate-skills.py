@@ -12,7 +12,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent
 SKILLS_DIR = ROOT / "skills"
 
-EXPECTED_REPO = "https://github.com/LfJohnVo/type-o"
+EXPECTED_REPO = "https://github.com/LfJohnVo/bloodproof"
 EXPECTED_AUTHOR = "LfJohnVo"
 NAME_RE = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*$")
 LINK_RE = re.compile(r"\[[^\]]+\]\(([^)#]+)(?:#[^)]*)?\)")
@@ -420,7 +420,7 @@ def validate_skill(
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Validate LfJohnVo/type-o Agent Skills.")
+    parser = argparse.ArgumentParser(description="Validate LfJohnVo/bloodproof Agent Skills.")
     parser.add_argument("--check-tokens", action="store_true", help="Enforce token and line budgets.")
     parser.add_argument("--check-structure", action="store_true", help="Enforce 6 sections, links, and examples.")
     parser.add_argument("--sig-dir", type=Path, default=None, help="Directory containing std.sig and pkg.sig.")

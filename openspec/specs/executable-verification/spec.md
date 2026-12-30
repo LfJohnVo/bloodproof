@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Guarantee that every skill published by `LfJohnVo/type-o` is backed by real, compilable, deterministic `.blood` test packages that execute in headless CI.
+Guarantee that every skill published by `LfJohnVo/bloodproof` is backed by real, compilable, deterministic `.blood` test packages that execute in headless CI.
 
 ## Requirements
 
