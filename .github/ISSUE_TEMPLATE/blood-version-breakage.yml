@@ -10,7 +10,7 @@ body:
     attributes:
       label: Blood Version
       description: Exact upstream release tag from anomalyco/blood.
-      placeholder: v0.0.27
+      placeholder: v0.0.28
     validations:
       required: true
   - type: checkboxes

@@ -21,7 +21,24 @@ Keep persistence strongly typed, injection-proof, and swappable for deterministi
 
 Confirm them for your toolchain with `blood pkg search sql`. Widen your own `caps` to cover them first: until then `blood pkg add sql.sqlite` stops with `cannot grant`. After that it prints the `Dep` and `Grant` entries to copy into `package.blood`; then run `blood pkg lock`. [package.blood](../examples/orders-http-sqlite/package.blood) shows the finished result.
 
-Since `v0.0.27`, the program picks its TLS and cryptography. `sql.pg.Open` and `sql.pg.Pooled` need `tls.Tls` and `crypto.Crypto`, and `http.Client.Live` needs `tls.Tls`. Provide them in `main` or the test: `tls.Unaudited` is the pure-Blood backend, `tls.openssl.Live` uses OpenSSL, and `tls.Disabled` refuses every handshake, for plain-text connections only. A package that names `tls.Tls` also needs its own `Dep` on `tls`.
+## TLS and Cryptography
+
+The program picks both. `sql.pg.Open` and `sql.pg.Pooled` need `tls.Tls` and `crypto.Crypto`, and `http.Client.Live` needs `tls.Tls`. Provide one backend for each in `main` or the test:
+
+| Service | AWS-LC, through FFI | Pure Blood | Without TLS |
+| :--- | :--- | :--- | :--- |
+| `tls.Tls` | `tls.awslc.Sys, tls.awslc.Live` | `tls.Unaudited` | `tls.Disabled` refuses every handshake, for plain-text connections only |
+| `crypto.Crypto` | `crypto.awslc.Sys, crypto.awslc.Live` | `crypto.Unaudited` | |
+
+AWS-LC replaced the OpenSSL backends in `v0.0.28`. It lives in packages of its own, and each `Dep` must allow FFI:
+
+```text
+Dep { name: "tls", source: .Blood, caps: [.Fs] }
+Dep { name: "tls.awslc", source: .Blood, caps: [.Fs, .Random], allow_ffi: true }
+Dep { name: "crypto.awslc", source: .Blood, allow_ffi: true }
+```
+
+A package that names `tls.Tls` needs its own `Dep` on `tls`, whichever backend it picks. The first build downloads a static library of AWS-LC, or `blood pkg fetch` does it ahead of time. There is none for musl Linux or Windows on Arm, so linking stops there.
 
 ## Test Doubles
 

@@ -2,21 +2,21 @@
 name: blood-backend-api
 description: Build typed, observable Blood HTTP and SQL services with pkg/http, pkg/sql, pkg/pg, pkg/otel, and std.json. Use when designing APIs, repository layers, telemetry wrappers, or in-process tests.
 license: MIT
-compatibility: Requires Blood toolchain v0.0.27+ (blood check, blood lint, blood test, blood pkg). CI verifies on Linux x86-64.
+compatibility: Requires Blood toolchain v0.0.28+ (blood check, blood lint, blood test, blood pkg). CI verifies on Linux x86-64.
 allowed-tools: Read Glob Grep Bash
 metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/bloodproof
-  version: "0.2.0"
-  verified-blood-version: "v0.0.27"
+  version: "0.2.1"
+  verified-blood-version: "v0.0.28"
   token-budget: "1800"
-  sig-anchors: "http,http.Status,http.Call.Loopback,sql,sql.Db,sql.sqlite.Memory,pg,otel,std.Json,std.Log,std.Malformed,std.NotFound,std.Overflow,std.SecureMap,std.bytes.of_str,std.json,std.json.Cursor,std.sys.Clock,std.sys.Host,std.sys.IoError,std.sys.Random,crypto.Crypto,tls.Disabled,tls.Tls,tls.Unaudited,tls.openssl.Live"
+  sig-anchors: "http,http.Status,http.Call.Loopback,sql,sql.Db,sql.sqlite.Memory,pg,otel,std.Json,std.Log,std.Malformed,std.NotFound,std.Overflow,std.SecureMap,std.bytes.of_str,std.json,std.json.Cursor,std.sys.Clock,std.sys.Host,std.sys.IoError,std.sys.Random,crypto.Crypto,crypto.Unaudited,crypto.awslc.Live,crypto.awslc.Sys,tls.Disabled,tls.Tls,tls.Unaudited,tls.awslc.Live,tls.awslc.Sys"
   examples: "examples/orders-http-sqlite,examples/observable-order-api,examples/json-cursor-router"
 ---
 
 # Blood Backend API (`http`, `sql`, `pg`, `otel` & `std.json`)
 
-> Assumes baseline Blood syntax from the official skill (`~/.blood/default/share/skill/SKILL.md` or `blood guide language`). Use this skill for typed API contracts, service layers, telemetry, `std.json` cursors, and in-process tests.
+> Assumes baseline Blood syntax from the official skill (`~/.blood/default/share/skill/SKILL.md` or `blood guide language`).
 
 ## When to Use & Prerequisite
 

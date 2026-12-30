@@ -1,4 +1,4 @@
-/// Post-migration fixture verifying authentic Blood v0.0.27 `std.sys.Fs`,
+/// Post-migration fixture verifying authentic Blood v0.0.28 `std.sys.Fs`,
 /// `std.sys.MemFs`, and `std.num` signatures without legacy syntax.
 namespace api_upgrade_fixture
 
