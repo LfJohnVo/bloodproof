@@ -93,8 +93,8 @@
       "verified_blood_version": "v0.0.28",
       "path": "skills/blood-migration",
       "url": "https://github.com/LfJohnVo/bloodproof/tree/main/skills/blood-migration",
-      "tokens": 1479,
-      "sha256": "fb2c2659043edce0dac3f2c0af6a8a06a8914ec0cf4d4f9bbdfca5355c4b801c",
+      "tokens": 1487,
+      "sha256": "ae52fdf391760a12a77c81f4f5b20b44c792f56e2d1c8d5da4a6fef3bf0b8ede",
       "sig_anchors": [
         "std.sys.Fs",
         "std.sys.MemFs",

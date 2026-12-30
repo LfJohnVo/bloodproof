@@ -30,7 +30,7 @@ Each release also publishes `api-diff.txt`, already sorted by change. Read it fi
 | Arity / parameter change | Same symbol name, changed argument order or type | Update call sites explicitly and confirm invariants hold. |
 | New effect requirement | Function gains `needs { ... }` | Propagate effect upward to boundary or inject a double in tests; check `package.blood` `caps`. |
 | Moved to another package | `- old_pkg.Name` / `+ new_pkg.Name`, as when `v0.0.26` split the OTLP exporters out of `otel` | Add the `Dep` and its `Grant` entries, then run `blood pkg lock`. |
-| Replaced package | `- old_pkg.Name` / `+ new_pkg.Name`, and `old_pkg` is gone, as when `v0.0.28` swapped `pkg/tls/openssl` for `pkg/tls/awslc` | Swap the `Dep` before `blood pkg update`, then change the names in your code by hand. |
+| Replaced package | `- old_pkg.Name` / `+ new_pkg.Name`, and `old_pkg` is gone, as when `v0.0.28` swapped `pkg/tls/openssl` for `pkg/tls/awslc` | Swap the `Dep`, and any `Grant` that goes through it, before `blood pkg update`. Then change the names in your code by hand. |
 | Removed symbol | `- old_name` with no clear match | Read `UPGRADE.md` and implement a minimal adapter preserving behavior. |
 
 ## Step 3: Reconciliation Checklist

@@ -149,7 +149,7 @@ All the Blood code lives in those example packages, each with its own manifest, 
 | :--- | :--- | :--- | :---: | :---: | :---: |
 | [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.28` | 3 | 1495 / 1800 tok | 30 |
 | [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.28` | 2 | 1474 / 1800 tok | 17 |
-| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.28` | 2 | 1479 / 1800 tok | 7 |
+| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.28` | 2 | 1487 / 1800 tok | 7 |
 | [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.28` | 3 | 1500 / 1800 tok | 7 |
 
 > **Pinned baseline:** `v0.0.28` · **Last matrix sync (UTC):** `2026-12-30T17:38:16Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/bloodproof/actions/workflows/blood-drift-watch.yml)
