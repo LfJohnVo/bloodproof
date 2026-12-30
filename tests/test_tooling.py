@@ -651,7 +651,7 @@ class ShellScriptTests(unittest.TestCase):
         return proc.returncode, proc.stdout, calls.read_text(encoding="utf-8").splitlines()
 
     def run_examples(
-        self, *args: str, lock: bool, failing: tuple[str, ...] = (), examples: str = "examples/basic"
+        self, *args: str, lock: bool, failing: tuple[str, ...] = (), examples: str = "examples/basic", reply: str = "exit 2"
     ) -> tuple[int, list[str], str]:
         """Run `examples` through a stub `blood`: exit code, commands it received, recorded status.
 
@@ -666,7 +666,7 @@ class ShellScriptTests(unittest.TestCase):
         skill_md.write_text(declared, encoding="utf-8")
         (root / "scripts").mkdir()
         shutil.copy(SCRIPTS_DIR / "validate-skills.py", root / "scripts")
-        fail = "".join(f'[ "$*" != "{command}" ] || exit 2\n' for command in failing)
+        fail = "".join(f'[ "$*" != "{command}" ] || {{ {reply}; }}\n' for command in failing)
         blood = f'[ "$1" = "--version" ] && exec echo "blood 0.0.26"\necho "$*" >> "$CALLS"\n{fail}exit 0'
         rc, _, calls = self.run_script(root, "scripts/run-blood-examples.sh", "--results", "out.json", *args, blood=blood)
         results = json.loads((root / "out.json").read_text(encoding="utf-8"))
@@ -697,6 +697,12 @@ class ShellScriptTests(unittest.TestCase):
             with self.subTest(examples=examples):
                 rc, calls, status = self.run_examples(lock=True, failing=("pkg fetch", "check"), examples=examples)
                 self.assertEqual((rc, sorted(calls), status), (1, ["check", "pkg fetch"], "fail"))
+
+    def test_example_runner_reports_a_rejected_manifest_as_a_failed_check(self) -> None:
+        for reply in ("echo './package.blood: 10:9: Grant needs a field' >&2; exit 2", "exit 3"):
+            with self.subTest(reply=reply):
+                update = self.run_examples("--update-locks", lock=True, failing=("pkg update",), reply=reply)
+                self.assertEqual(update, (1, ["pkg update"], "fail"))
 
     def install(self, published: tuple[str, ...], tampered: bool = False) -> tuple[int, str, list[str]]:
         """Install a made-up release that a stub `curl` serves; its `blood` logs every execution."""
@@ -861,11 +867,27 @@ class ShellScriptTests(unittest.TestCase):
         gh = f'case "$2" in {releases}/latest) echo v0.0.28 ;; {releases}/tags/v0.0.27) echo v0.0.27 ;; *) exit 1 ;; esac'
         for target, found in (("", "v0.0.28"), ("v0.0.27", "v0.0.27"), ("v0.0.72", "")):
             with self.subTest(target=target):
-                rc, output, _, root = self.run_drift_step("Query", gh, INPUT_TARGET=target, INPUT_FORCE="false")
+                rc, output, _, root = self.run_drift_step("Query", gh, INPUT_TARGET=target, INPUT_FORCE="false", EVENT="workflow_dispatch")
                 self.assertEqual(rc == 0, bool(found), output)
                 outputs = root / "outputs"
                 expected = f"current_version=v0.0.26\nlatest_version={found}\nshould_run=true\n" if found else ""
                 self.assertEqual(outputs.read_text(encoding="utf-8") if outputs.is_file() else "", expected)
+
+    def test_scheduled_drift_watch_skips_a_release_it_already_reported(self) -> None:
+        for event, branch, should_run in (
+            ("schedule", "chore/blood-compat-v0.0.27", "false"),
+            ("schedule", "chore/blood-drift-v0.0.27", "false"),
+            ("schedule", "chore/blood-drift-v0.0.270", "true"),
+            ("schedule", "", "true"),
+            ("workflow_dispatch", "chore/blood-drift-v0.0.27", "true"),
+        ):
+            with self.subTest(event=event, branch=branch):
+                refs = f"echo refs/heads/{branch}" if branch else ":"
+                gh = f'case "$2" in repos/o/r/git/matching-refs/*) {refs} ;; *) echo v0.0.27 ;; esac'
+                env = {"INPUT_TARGET": "", "INPUT_FORCE": "false", "EVENT": event, "REPO_SLUG": "o/r"}
+                rc, output, _, root = self.run_drift_step("Query", gh, **env)
+                self.assertEqual(rc, 0, output)
+                self.assertIn(f"should_run={should_run}\n", (root / "outputs").read_text(encoding="utf-8"))
 
     @unittest.skipUnless(shutil.which("jq"), "needs jq")
     def test_drift_watch_leaves_the_issues_and_pull_requests_of_others_alone(self) -> None:

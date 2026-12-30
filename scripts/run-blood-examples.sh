@@ -74,14 +74,28 @@ if [ -z "${BLOOD_SIG_DIR:-}" ] && [ ! -d "$SIG_DIR" ]; then
   SIG_DIR="$HOME/.blood/share/skill"
 fi
 
+# Runs one `blood pkg` command. A manifest that this release rejects is a real break (1).
+# Any other failure means that the packages could not be fetched (2).
+fetch_packages() {
+  local OUT RC=0
+  OUT="$("$@" 2>&1)" || RC=$?
+  printf '%s\n' "$OUT"
+  [ "$RC" -ne 0 ] || return 0
+  # `blood pkg update` exits 3 when the manifest lacks a Grant.
+  if [ "$RC" -eq 3 ] || grep -qE '(package|workspace)\.blood: [0-9]+:[0-9]+: ' <<<"$OUT"; then
+    return 1
+  fi
+  return 2
+}
+
 # Runs in a subshell. `set -e` is off on the left of `||`, so every step reports itself.
 verify_example() {
   cd "$1" || return 1
   if [ -f package.lock ]; then
     if [ "$UPDATE_LOCKS" = "true" ]; then
-      blood pkg update || return 2
+      fetch_packages blood pkg update || return
     fi
-    blood pkg fetch || return 2
+    fetch_packages blood pkg fetch || return
   fi
   { blood check && blood lint && blood test; } || return 1
 }

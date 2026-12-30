@@ -2,16 +2,17 @@
 
 ## Purpose
 
-Detect daily releases of `anomalyco/blood`, quantify breaking changes across `std.sig` and `pkg.sig`, keep the live compatibility matrix in `README.md` trustworthy, and generate actionable drift reports for coding agents.
+Detect new releases of `anomalyco/blood`, quantify breaking changes across `std.sig` and `pkg.sig`, keep the live compatibility matrix in `README.md` trustworthy, and generate actionable drift reports for coding agents.
 
 ## Requirements
 
 ### Requirement: Scheduled Upstream Release Detection
 
-`.github/workflows/blood-drift-watch.yml` MUST run on a daily cron schedule (`17 6 * * *` UTC) and support manual `workflow_dispatch` with optional `target_version` and `force_run` inputs.
+`.github/workflows/blood-drift-watch.yml` MUST run every 30 minutes (`13,43 * * * *` UTC), away from the start of the hour, when GitHub delays or drops scheduled runs, and support manual `workflow_dispatch` with optional `target_version` and `force_run` inputs.
 
 - Upstream release queries to `anomalyco/blood` MUST compare the latest release tag against root `BLOOD_VERSION`.
 - When `LATEST_TAG == BLOOD_VERSION` and `force_run` is false, the workflow SHALL exit successfully without running full compilation jobs.
+- A scheduled run MUST skip a release that already has a `chore/blood-compat-<tag>` or `chore/blood-drift-<tag>` branch. A release whose result is still unknown has no branch, so the next run tries again.
 - When `target_version` names a release that does not exist, the workflow MUST fail before it reports anything about it.
 
 #### Scenario: No new upstream release exits early
@@ -53,6 +54,7 @@ When any skill fails signature validation or example execution against a candida
 - The workflow MUST create or update a **single** open Issue labeled `blood-drift` and `breaking-change` (no duplicate daily spam) containing the summarized `.sig` diff, impacted skills, compiler logs, and a copy-ready prompt for invoking `blood-migration`.
 - The workflow SHOULD also maintain a Draft PR on branch `chore/blood-drift-<tag>` with the diagnostic report attached.
 - When the candidate cannot be installed, compared, or tested to the end, or an example's packages cannot be fetched, the workflow MUST report it in the same Issue, with the setup log if there is one. It MUST say that the result is unknown, and MUST NOT leave the `breaking-change` label on the Issue.
+- A `package.blood` that the candidate rejects is breaking drift, not an unknown result, even when it stops `blood pkg` before any package is fetched.
 - An unfinished run MUST NOT replace what an earlier run reported for the same version.
 - The workflow MUST NOT edit or close an Issue that it did not open, even when it has the same labels, nor a PR from a fork whose branch has the same name.
 
