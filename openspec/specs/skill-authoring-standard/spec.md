@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Define the mandatory metadata schema, directory layout, progressive-disclosure token budgets, and signature-grounding rules for every Agent Skill published in `https://github.com/LfJohnVo/type-o`.
+Define the mandatory metadata schema, directory layout, progressive-disclosure token budgets, and signature-grounding rules for every Agent Skill published in `https://github.com/LfJohnVo/bloodproof`.
 
 ## Requirements
 
@@ -15,11 +15,11 @@ Every `skills/<skill-name>/SKILL.md` MUST begin with valid YAML frontmatter comp
 - `license` MUST be `MIT`.
 - `compatibility` MUST be present and at most 500 characters.
 - `allowed-tools` MUST be declared as a space-separated string.
-- `metadata` MUST define `author: LfJohnVo`, `repository: https://github.com/LfJohnVo/type-o`, `version`, `verified-blood-version`, `token-budget`, `sig-anchors`, and `examples`.
+- `metadata` MUST define `author: LfJohnVo`, `repository: https://github.com/LfJohnVo/bloodproof`, `version`, `verified-blood-version`, `token-budget`, `sig-anchors`, and `examples`.
 
 #### Scenario: Valid skill frontmatter passes validation
 
-- **WHEN** `scripts/validate-skills.py` scans a skill directory whose `SKILL.md` contains all required fields with `name` matching the directory name and `repository` set to `https://github.com/LfJohnVo/type-o`
+- **WHEN** `scripts/validate-skills.py` scans a skill directory whose `SKILL.md` contains all required fields with `name` matching the directory name and `repository` set to `https://github.com/LfJohnVo/bloodproof`
 - **THEN** schema validation SHALL succeed with exit code `0`.
 
 #### Scenario: Mismatched name or invalid metadata fails CI

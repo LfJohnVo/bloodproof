@@ -35,7 +35,7 @@ body:
     id: versions
     attributes:
       label: Versions
-      description: Output of `blood --version`, the type-o release or commit, your agent, and your operating system.
-      placeholder: blood 0.0.26, type-o v1.0.1, Cursor, macOS
+      description: Output of `blood --version`, the Bloodproof release or commit, your agent, and your operating system.
+      placeholder: blood 0.0.27, Bloodproof v1.2.0, Cursor, macOS
     validations:
       required: true

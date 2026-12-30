@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Enforce supply-chain hardening, minimal permissions, deterministic Blood toolchain caching, and automated semantic releases across all GitHub Actions workflows in `LfJohnVo/type-o`.
+Enforce supply-chain hardening, minimal permissions, deterministic Blood toolchain caching, and automated semantic releases across all GitHub Actions workflows in `LfJohnVo/bloodproof`.
 
 ## Requirements
 
@@ -61,5 +61,5 @@ CI and drift workflows MUST run the Blood toolchain on `ubuntu-24.04` x86-64 and
 
 #### Scenario: Release tag produces attested bundles
 
-- **WHEN** a Release Please PR merges and creates a new tag on `https://github.com/LfJohnVo/type-o`
+- **WHEN** a Release Please PR merges and creates a new tag on `https://github.com/LfJohnVo/bloodproof`
 - **THEN** `release.yml` MUST build the archives, compute `SHA256SUMS.txt`, generate attestations, and upload assets to the GitHub Release.

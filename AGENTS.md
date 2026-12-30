@@ -1,4 +1,4 @@
-# Agent Instructions — `LfJohnVo/type-o`
+# Agent Instructions — `LfJohnVo/bloodproof`
 
 This repository hosts spec-driven, CI-verified Agent Skills for the **Blood** programming language (`anomalyco/blood`).
 
@@ -21,7 +21,7 @@ This repository hosts spec-driven, CI-verified Agent Skills for the **Blood** pr
 
 ## Repository Conventions
 
-- Canonical URL: `https://github.com/LfJohnVo/type-o`
+- Canonical URL: `https://github.com/LfJohnVo/bloodproof`
 - License: MIT (`Copyright (c) 2026 John Vo (LfJohnVo)`)
 - Commit style: Conventional Commits (`feat:`, `fix:`, `docs:`, `refactor:`, `ci:`, `chore:`)
 - Attribution: never add AI-assistant signatures (co-author trailers, "generated with" lines) to commits, pull requests, releases, or files.

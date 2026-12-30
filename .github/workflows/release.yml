@@ -55,8 +55,8 @@ jobs:
           TAG: ${{ needs.release-please.outputs.tag_name }}
         run: |
           mkdir -p dist
-          TAR_NAME="type-o-skills-${TAG}.tar.gz"
-          ZIP_NAME="type-o-skills-${TAG}.zip"
+          TAR_NAME="bloodproof-skills-${TAG}.tar.gz"
+          ZIP_NAME="bloodproof-skills-${TAG}.zip"
           tar -czf "dist/${TAR_NAME}" skills skills-manifest.json compatibility.json BLOOD_VERSION LICENSE README.md scripts/install.sh scripts/install.ps1
           zip -r "dist/${ZIP_NAME}" skills skills-manifest.json compatibility.json BLOOD_VERSION LICENSE README.md scripts/install.sh scripts/install.ps1
           cp skills-manifest.json dist/skills-manifest.json

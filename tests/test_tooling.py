@@ -1,4 +1,4 @@
-"""Pure stdlib unit tests for LfJohnVo/type-o validation, drift diffing, and matrix tooling."""
+"""Pure stdlib unit tests for LfJohnVo/bloodproof validation, drift diffing, and matrix tooling."""
 
 from __future__ import annotations
 
@@ -58,7 +58,7 @@ def make_skill(root: Path, **files: str) -> Path:
             "allowed-tools: Read Bash\n"
             "metadata:\n"
             "  author: LfJohnVo\n"
-            "  repository: https://github.com/LfJohnVo/type-o\n"
+            "  repository: https://github.com/LfJohnVo/bloodproof\n"
             '  version: "0.1.0"\n'
             '  verified-blood-version: "v0.0.26"\n'
             '  token-budget: "1800"\n'
@@ -320,7 +320,7 @@ class ValidateSkillsTests(unittest.TestCase):
                 "allowed-tools: Read Bash\n"
                 "metadata:\n"
                 "  author: LfJohnVo\n"
-                "  repository: https://github.com/LfJohnVo/type-o\n"
+                "  repository: https://github.com/LfJohnVo/bloodproof\n"
                 '  version: "0.1.0"\n'
                 '  verified-blood-version: "v0.0.26"\n'
                 '  token-budget: "1800"\n'
@@ -448,7 +448,7 @@ class CompatMatrixTests(unittest.TestCase):
                 self.assertEqual(badge_red["color"], "red")
                 self.assertIn("Drift on v0.0.26", badge_red["message"])
                 self.assertIn("⚠️ Fail", block)
-                self.assertEqual(manifest["repository"], "LfJohnVo/type-o")
+                self.assertEqual(manifest["repository"], "LfJohnVo/bloodproof")
 
                 # Green only when ALL skills report pass
                 pass_file = Path(tmp) / "pass.json"
@@ -609,7 +609,7 @@ class ValidateOpenSpecTests(unittest.TestCase):
             (root / "BLOOD_VERSION").write_text("v0.0.26\n", encoding="utf-8")
             (root / "openspec" / "changes" / "002-incomplete").mkdir(parents=True)
             (root / "openspec" / "project.md").write_text(
-                "LfJohnVo/type-o https://github.com/LfJohnVo/type-o v0.0.26\n",
+                "LfJohnVo/bloodproof https://github.com/LfJohnVo/bloodproof v0.0.26\n",
                 encoding="utf-8",
             )
             orig_root = vo.ROOT
@@ -927,7 +927,7 @@ class InstallerTests(unittest.TestCase):
     def setUp(self) -> None:
         self.folders = dict(re.findall(r"^\| `(\w+)` \| `(\S+)/<skill-name>/` \|$", README, re.MULTILINE))
         self.assertEqual(set(self.folders), {"antigravity", "claude", "codex", "cursor", "opencode"})
-        tmp = tempfile.TemporaryDirectory(prefix="type-o with spaces ")
+        tmp = tempfile.TemporaryDirectory(prefix="bloodproof with spaces ")
         self.addCleanup(tmp.cleanup)
         self.tmp = Path(tmp.name)
 
@@ -970,14 +970,14 @@ class InstallerTests(unittest.TestCase):
     def test_readme_shell_commands_install_every_skill(self) -> None:
         archive = self.tmp / "skills.tar.gz"
         with tarfile.open(archive, "w:gz") as bundle:
-            bundle.add(ROOT / "skills", arcname="type-o-main/skills")
+            bundle.add(ROOT / "skills", arcname="bloodproof-main/skills")
         curl = self.tmp / "bin" / "curl"
         curl.parent.mkdir()
         curl.write_text('#!/bin/sh\ncase "$2" in *.sh) cat "$TEST_INSTALLER" ;; *.tar.gz) cp "$TEST_ARCHIVE" "$4" ;; *) exit 22 ;; esac\n')
         curl.chmod(0o755)
         env = {**os.environ, "PATH": f"{curl.parent}:{os.environ['PATH']}", "TEST_ARCHIVE": str(archive)}
         env["TEST_INSTALLER"] = str(SCRIPTS_DIR / "install.sh")
-        commands = re.findall(r"^curl (?=.*/type-o/)(?:.*\|\n)?.*$", README, re.MULTILINE)
+        commands = re.findall(r"^curl (?=.*/bloodproof/)(?:.*\|\n)?.*$", README, re.MULTILINE)
         self.assertEqual(len(commands), 2)
         for number, command in enumerate(commands):
             with self.subTest(command=command):
@@ -990,7 +990,7 @@ class InstallerTests(unittest.TestCase):
         archive = self.tmp / "skills.zip"
         with zipfile.ZipFile(archive, "w") as bundle:
             for name, data in files_under(ROOT / "skills").items():
-                bundle.writestr(f"type-o-main/skills/{name}", data)
+                bundle.writestr(f"bloodproof-main/skills/{name}", data)
         project = self.project("project")
         (command,) = re.findall(r"^& .*install\.ps1.*$", README, re.MULTILINE)
         script = f"""

@@ -1,19 +1,19 @@
-# type-o: tested agent skills for the Blood programming language
+# Bloodproof: tested agent skills for the Blood programming language
 
-[![Verified Blood Toolchain](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/LfJohnVo/type-o/main/badges/blood-compat.json)](compatibility.json)
-[![CI](https://github.com/LfJohnVo/type-o/actions/workflows/ci.yml/badge.svg)](https://github.com/LfJohnVo/type-o/actions/workflows/ci.yml)
-[![Blood Drift Watch](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml/badge.svg)](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)
-[![Release](https://img.shields.io/github/v/release/LfJohnVo/type-o)](https://github.com/LfJohnVo/type-o/releases)
+[![Verified Blood Toolchain](https://img.shields.io/endpoint?url=https://raw.githubusercontent.com/LfJohnVo/bloodproof/main/badges/blood-compat.json)](compatibility.json)
+[![CI](https://github.com/LfJohnVo/bloodproof/actions/workflows/ci.yml/badge.svg)](https://github.com/LfJohnVo/bloodproof/actions/workflows/ci.yml)
+[![Blood Drift Watch](https://github.com/LfJohnVo/bloodproof/actions/workflows/blood-drift-watch.yml/badge.svg)](https://github.com/LfJohnVo/bloodproof/actions/workflows/blood-drift-watch.yml)
+[![Release](https://img.shields.io/github/v/release/LfJohnVo/bloodproof)](https://github.com/LfJohnVo/bloodproof/releases)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-`type-o` gives coding agents four [Agent Skills](https://agentskills.io/) for [Blood](https://blood-lang.org) ([`anomalyco/blood`](https://github.com/anomalyco/blood)). They cover HTTP and database services, side-effect isolation, verification, and upgrades between `v0.0.x` releases.
+Bloodproof (formerly `type-o`) gives coding agents four [Agent Skills](https://agentskills.io/) for [Blood](https://blood-lang.org) ([`anomalyco/blood`](https://github.com/anomalyco/blood)). They cover HTTP and database services, side-effect isolation, verification, and upgrades between `v0.0.x` releases.
 
-Blood is pre-alpha and ships a new release almost every day, so advice about it goes stale fast. Here, every `std` or package symbol a skill names is checked against the compiler's own signature files, and every Blood snippet comes from an example package in this repository that CI compiles, lints, and tests on a pinned release.
+Blood is pre-alpha and ships a new release almost every day, so advice about it goes stale fast. Hence the name: every `std` or package symbol a skill names is checked against the compiler's own signature files, and every Blood snippet comes from an example package in this repository that CI compiles, lints, and tests on a pinned release.
 
 ## Install
 
 ```bash
-npx skills add LfJohnVo/type-o
+npx skills add LfJohnVo/bloodproof
 ```
 
 The command asks which skills to install and for which agents: Antigravity, Claude Code, Codex, Cursor, OpenCode, or any other that the [`skills`](https://github.com/vercel-labs/skills) CLI supports.
@@ -21,7 +21,7 @@ The command asks which skills to install and for which agents: Antigravity, Clau
 When a script or an agent runs it, nobody can answer, so name the agent. This installs all four skills for Claude Code:
 
 ```bash
-npx skills add LfJohnVo/type-o --yes --agent claude-code
+npx skills add LfJohnVo/bloodproof --yes --agent claude-code
 ```
 
 The other names are `antigravity`, `codex`, `cursor`, and `opencode`. Claude Code's skills go to `.claude/skills/`, and those four share `.agents/skills/`.
@@ -69,8 +69,8 @@ test "a placed order can be read back through the typed client" {
 To run it on Linux or macOS, clone the repository and install the Blood release named in [`BLOOD_VERSION`](BLOOD_VERSION):
 
 ```bash
-git clone https://github.com/LfJohnVo/type-o
-cd type-o
+git clone https://github.com/LfJohnVo/bloodproof
+cd bloodproof
 curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "$(tr -d v < BLOOD_VERSION)"
 export PATH="$HOME/.blood/bin:$PATH"
 ```
@@ -125,12 +125,12 @@ All the Blood code lives in those example packages, each with its own manifest, 
 <!-- BLOOD_COMPAT_MATRIX:START -->
 | Skill | Status | Verified Blood | `.blood` Examples | `SKILL.md` Budget | `.sig` Anchors |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.27` | 3 | 1506 / 1800 tok | 26 |
-| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.27` | 2 | 1472 / 1800 tok | 17 |
-| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.27` | 2 | 1458 / 1800 tok | 7 |
-| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.27` | 3 | 1499 / 1800 tok | 7 |
+| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.27` | 3 | 1507 / 1800 tok | 26 |
+| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.27` | 2 | 1474 / 1800 tok | 17 |
+| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.27` | 2 | 1459 / 1800 tok | 7 |
+| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.27` | 3 | 1500 / 1800 tok | 7 |
 
-> **Pinned baseline:** `v0.0.27` · **Last matrix sync (UTC):** `2026-12-30T04:38:56Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/type-o/actions/workflows/blood-drift-watch.yml)
+> **Pinned baseline:** `v0.0.27` · **Last matrix sync (UTC):** `2026-12-30T04:38:56Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/bloodproof/actions/workflows/blood-drift-watch.yml)
 <!-- BLOOD_COMPAT_MATRIX:END -->
 
 ## How the skills stay correct
@@ -155,20 +155,20 @@ Nothing is merged automatically.
 - **One Blood release at a time.** The skills are verified only against the release in [`BLOOD_VERSION`](BLOOD_VERSION). On another release, some APIs may differ.
 - **Linux x86-64 only in CI.** The installers support Windows and macOS, but the examples aren't tested there.
 - **Not ready for production.** Blood's [cryptography and TLS are unaudited](https://github.com/anomalyco/blood/blob/dev/pkg/README.md), and `http` and `sql.pg` depend on them.
-- **No measured gain yet.** In a [benchmark of 20 small tasks](benchmarks/2026-12-29-v1.1.0/), Claude Sonnet solved all of them both with Blood's own skill alone and with `type-o` added. The tasks were too easy to show a difference, so whether the skills help on harder work is still open.
+- **No measured gain yet.** In a [benchmark of 20 small tasks](benchmarks/2026-12-29-v1.1.0/), Claude Sonnet solved all of them both with Blood's own skill alone and with these skills added. The tasks were too easy to show a difference, so whether the skills help on harder work is still open.
 
 ## Other ways to install
 
 ### Linux and macOS
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/LfJohnVo/type-o/main/scripts/install.sh | bash -s -- --client all
+curl -fsSL https://raw.githubusercontent.com/LfJohnVo/bloodproof/main/scripts/install.sh | bash -s -- --client all
 ```
 
 ### Windows PowerShell
 
 ```powershell
-& ([scriptblock]::Create((irm https://raw.githubusercontent.com/LfJohnVo/type-o/main/scripts/install.ps1))) -Client all
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/LfJohnVo/bloodproof/main/scripts/install.ps1))) -Client all
 ```
 
 Both installers copy the skills into the current directory. Replace `all` with one client:
@@ -195,14 +195,16 @@ npx skills remove blood-migration
 
 If you used an installer, run it again to update, and delete a skill's folder to remove it.
 
+The project was called `type-o` up to v1.1.1. GitHub redirects that name, so skills installed from `LfJohnVo/type-o` still update.
+
 ### Pin a version
 
-The commands above install the latest `main`. To install a fixed [release](https://github.com/LfJohnVo/type-o/releases), name its tag:
+The commands above install the latest `main`. To install a fixed [release](https://github.com/LfJohnVo/bloodproof/releases), name its tag:
 
 <!-- x-release-please-start-version -->
 ```bash
-npx skills add LfJohnVo/type-o#v1.1.1
-curl -fsSL https://raw.githubusercontent.com/LfJohnVo/type-o/v1.1.1/scripts/install.sh |
+npx skills add LfJohnVo/bloodproof#v1.1.1
+curl -fsSL https://raw.githubusercontent.com/LfJohnVo/bloodproof/v1.1.1/scripts/install.sh |
   bash -s -- --version v1.1.1
 ```
 <!-- x-release-please-end -->

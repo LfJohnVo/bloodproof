@@ -1,4 +1,4 @@
-# Claude Code Instructions — `LfJohnVo/type-o`
+# Claude Code Instructions — `LfJohnVo/bloodproof`
 
 See [AGENTS.md](AGENTS.md) for the authoritative rules governing this repository.
 

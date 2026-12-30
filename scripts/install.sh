@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Zero-dependency POSIX installer for https://github.com/LfJohnVo/type-o
-REPO_URL="https://github.com/LfJohnVo/type-o"
+# Zero-dependency POSIX installer for https://github.com/LfJohnVo/bloodproof
+REPO_URL="https://github.com/LfJohnVo/bloodproof"
 CLIENT="all"
 SKILL="all"
 REF="main"
@@ -37,7 +37,7 @@ if [ "$LOCAL_MODE" = "true" ]; then
   SOURCE_SKILLS="$(cd "${SCRIPT_DIR}/.." && pwd)/skills"
 else
   TMP_DIR="$(mktemp -d)"
-  ARCHIVE="${TMP_DIR}/type-o.tar.gz"
+  ARCHIVE="${TMP_DIR}/bloodproof.tar.gz"
   if [ "$REF" = "main" ]; then
     DOWNLOAD_URL="${REPO_URL}/archive/refs/heads/main.tar.gz"
   else
