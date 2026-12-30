@@ -40,6 +40,18 @@ pub service Orders {
     fn place(draft: Order.Draft) -> Order fails { OrderError }
 }
 
+/// Brings the database up to date. Later changes are new versions, never edits of an applied one.
+pub fn create_schema() needs { sql.Db } fails { sql.Error } {
+    let migrations = [
+        sql.Migration {
+            version: 1
+            name: "create_orders"
+            up: "CREATE TABLE orders(id INTEGER PRIMARY KEY, customer TEXT NOT NULL, total_cents INTEGER NOT NULL)"
+        }
+    ]
+    let _ = sql.migrate(migrations)?
+}
+
 pub layer Orders.Sql: Orders needs { sql.Db } {
     fn get(id: i64) -> Order fails { std.NotFound, OrderError } {
         let query = sql"SELECT id, customer, total_cents FROM orders WHERE id = $id"

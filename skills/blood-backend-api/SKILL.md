@@ -7,10 +7,10 @@ allowed-tools: Read Glob Grep Bash
 metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/bloodproof
-  version: "0.2.1"
+  version: "0.2.2"
   verified-blood-version: "v0.0.28"
   token-budget: "1800"
-  sig-anchors: "http,http.Status,http.Call.Loopback,sql,sql.Db,sql.sqlite.Memory,pg,otel,std.Json,std.Log,std.Malformed,std.NotFound,std.Overflow,std.SecureMap,std.bytes.of_str,std.json,std.json.Cursor,std.sys.Clock,std.sys.Host,std.sys.IoError,std.sys.Random,crypto.Crypto,crypto.Unaudited,crypto.awslc.Live,crypto.awslc.Sys,tls.Disabled,tls.Tls,tls.Unaudited,tls.awslc.Live,tls.awslc.Sys"
+  sig-anchors: "http,http.Status,http.Call.Loopback,sql,sql.Db,sql.sqlite.Memory,pg,otel,std.Json,std.Log,std.Malformed,std.NotFound,std.Overflow,std.SecureMap,std.bytes.of_str,std.json,std.json.Cursor,std.sys.Clock,std.sys.Host,std.sys.IoError,std.sys.Net,std.sys.Random,std.sys.Signals,std.sys.Stdio,crypto.Crypto,crypto.Unaudited,crypto.awslc.Live,crypto.awslc.Sys,tls.Disabled,tls.Tls,tls.Unaudited,tls.awslc.Live,tls.awslc.Sys"
   examples: "examples/orders-http-sqlite,examples/observable-order-api,examples/json-cursor-router"
 ---
 
@@ -36,7 +36,7 @@ metadata:
 
 ## Canonical Pattern
 
-From [orders.blood](examples/orders-http-sqlite/orders.blood), which also holds the SQL layer:
+From [orders.blood](examples/orders-http-sqlite/orders.blood), with the SQL layer:
 
 ```blood
 @derive(http.Api)
@@ -50,7 +50,7 @@ pub service Orders {
 }
 ```
 
-Its test, from [orders_tests.blood](examples/orders-http-sqlite/orders_tests.blood):
+Its test, in [orders_tests.blood](examples/orders-http-sqlite/orders_tests.blood):
 
 ```blood
 test "a placed order can be read back through the typed client" {
@@ -87,6 +87,7 @@ blood check && blood lint && blood test
 | [references/http-routing-and-derive.md](references/http-routing-and-derive.md) | Deriving routes, mapping errors to statuses, avoiding traps |
 | [references/sql-pg-repository-pattern.md](references/sql-pg-repository-pattern.md) | Writing bound queries, migrations, and SQL test doubles |
 | [references/otel-instrumentation.md](references/otel-instrumentation.md) | Choosing between `otel`, `otel.http`, and `otel.grpc` |
-| [examples/orders-http-sqlite/package.blood](examples/orders-http-sqlite/package.blood) | Granting `http` and `sql.sqlite` exactly the capabilities they need |
-| [examples/observable-order-api/order_api_tests.blood](examples/observable-order-api/order_api_tests.blood) | Forwarding telemetry layer and `std.SecureMap` without packages |
-| [examples/json-cursor-router/cursor_router_tests.blood](examples/json-cursor-router/cursor_router_tests.blood) | Zero-copy `std.json.Cursor` dispatcher |
+| [main.blood](examples/orders-http-sqlite/main.blood) | Wiring `main`, serving, and stopping cleanly |
+| [package.blood](examples/orders-http-sqlite/package.blood) | Granting `http` and `sql.sqlite` only what they need |
+| [order_api_tests.blood](examples/observable-order-api/order_api_tests.blood) | Telemetry layer and `std.SecureMap` without packages |
+| [cursor_router_tests.blood](examples/json-cursor-router/cursor_router_tests.blood) | Zero-copy `std.json.Cursor` dispatcher |

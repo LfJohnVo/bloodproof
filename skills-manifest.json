@@ -8,13 +8,13 @@
   "skills": [
     {
       "name": "blood-backend-api",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "Build typed, observable Blood HTTP and SQL services with pkg/http, pkg/sql, pkg/pg, pkg/otel, and std.json. Use when designing APIs, repository layers, telemetry wrappers, or in-process tests.",
       "verified_blood_version": "v0.0.28",
       "path": "skills/blood-backend-api",
       "url": "https://github.com/LfJohnVo/bloodproof/tree/main/skills/blood-backend-api",
-      "tokens": 1495,
-      "sha256": "a2a6d3fbae23b7a6e3636173c4688e2c44d7cfd912c09c2431893cd9c25d80cf",
+      "tokens": 1500,
+      "sha256": "8618978fb8ad528f14a86e7f05ab5f9eb48e3667fdc28b82a7c8bbf052bd0cb1",
       "sig_anchors": [
         "http",
         "http.Status",
@@ -36,7 +36,10 @@
         "std.sys.Clock",
         "std.sys.Host",
         "std.sys.IoError",
+        "std.sys.Net",
         "std.sys.Random",
+        "std.sys.Signals",
+        "std.sys.Stdio",
         "crypto.Crypto",
         "crypto.Unaudited",
         "crypto.awslc.Live",

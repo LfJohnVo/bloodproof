@@ -2,10 +2,6 @@
 /// derived router, and `sql.sqlite.Memory` runs the real queries.
 namespace orders_http_sqlite
 
-priv fn create_schema() needs { sql.Db } fails { sql.Error } {
-    sql.exec_script("CREATE TABLE orders(id INTEGER PRIMARY KEY, customer TEXT NOT NULL, total_cents INTEGER NOT NULL)")?
-}
-
 test "a placed order can be read back through the typed client" {
     provide { std.sys.Clock.Test, std.sys.Random.Fixed, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
         create_schema()?
@@ -23,6 +19,16 @@ test "SQL inside a customer name is stored as text" {
         let name = "x'); DROP TABLE orders; --"
         let placed = api.place(Order.Draft { customer: name.clone(), total_cents: 1 })?
         assert api.get(placed.id)?.customer == name
+    }
+}
+
+test "starting again keeps the stored orders" {
+    provide { std.sys.Clock.Test, std.sys.Random.Fixed, sql.sqlite.Memory, Orders.Sql, Orders.Http.App, http.Call.Loopback } {
+        create_schema()?
+        let api = Orders.Http.Client { base: "http://local" }
+        let placed = api.place(Order.Draft { customer: "ada", total_cents: 1990 })?
+        create_schema()?
+        assert api.get(placed.id)? == placed
     }
 }
 
