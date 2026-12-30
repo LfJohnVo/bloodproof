@@ -52,7 +52,7 @@ These commands need Node.js 22.20 or newer. Without it, see [other ways to insta
 
 ## Example
 
-This code comes from [`orders-http-sqlite`](skills/blood-backend-api/examples/orders-http-sqlite/), one of the Blood packages CI runs. In [`orders.blood`](skills/blood-backend-api/examples/orders-http-sqlite/orders.blood), a typed service becomes an HTTP API:
+[`orders-http-sqlite`](skills/blood-backend-api/examples/orders-http-sqlite/) is an HTTP API that keeps orders in SQLite, and one of the Blood packages CI checks. In [`orders.blood`](skills/blood-backend-api/examples/orders-http-sqlite/orders.blood), a typed service becomes the API:
 
 ```blood
 @derive(http.Api)
@@ -66,7 +66,7 @@ pub service Orders {
 }
 ```
 
-This test, from [`orders_tests.blood`](skills/blood-backend-api/examples/orders-http-sqlite/orders_tests.blood), calls the API through the generated client and runs real SQL, without opening a socket or a file:
+The entry point is [`main.blood`](skills/blood-backend-api/examples/orders-http-sqlite/main.blood): it opens the database, serves the API, and stops cleanly on Ctrl+C. This test, from [`orders_tests.blood`](skills/blood-backend-api/examples/orders-http-sqlite/orders_tests.blood), calls the same API through the generated client and runs real SQL, without opening a socket or a file:
 
 ```blood
 test "a placed order can be read back through the typed client" {
@@ -112,8 +112,29 @@ The last three commands print:
 ```text
 ok: check
 ok: 0 lint findings
-ok listed=0 picked=4 executed=4 passed=4 failed=0 skipped=0 refused=0
+ok listed=0 picked=5 executed=5 passed=5 failed=0 skipped=0 refused=0
 ```
+
+Then start the API. The first run compiles it, which can take a minute:
+
+```bash
+blood run
+```
+
+In another terminal, place an order and read it back:
+
+```bash
+curl -X POST http://127.0.0.1:8080/orders -H 'Content-Type: application/json' -d '{"customer":"ada","total_cents":1990}'
+curl http://127.0.0.1:8080/orders/1
+```
+
+Both commands print the order:
+
+```text
+{"id":1,"customer":"ada","total_cents":1990}
+```
+
+Orders stay in `orders.db`, so they are still there after a restart. To build a single executable, run `blood build -o orders-api`.
 
 Blood's installer picks the latest release unless you pass `--version`, and that release can be newer than the one these skills are verified against. With another release, run `blood pkg update` first, because a lock file belongs to one release.
 
@@ -140,14 +161,29 @@ skills/<skill-name>/
     └── *.blood                 source and tests
 ```
 
-All the Blood code lives in those example packages, each with its own manifest, such as [`orders-http-sqlite/package.blood`](skills/blood-backend-api/examples/orders-http-sqlite/package.blood). `blood-migration` adds a script that compares two installed Blood releases. The installers and the checks that CI runs are in [`scripts/`](scripts/).
+The repository has no `package.blood` at its root, because each example is a package of its own. All the Blood code lives in these ten:
+
+| Package | Manifest | Source and tests |
+| :--- | :--- | :--- |
+| `orders-http-sqlite` | [`package.blood`](skills/blood-backend-api/examples/orders-http-sqlite/package.blood) | [`main.blood`](skills/blood-backend-api/examples/orders-http-sqlite/main.blood), [`orders.blood`](skills/blood-backend-api/examples/orders-http-sqlite/orders.blood), [`orders_tests.blood`](skills/blood-backend-api/examples/orders-http-sqlite/orders_tests.blood) |
+| `observable-order-api` | [`package.blood`](skills/blood-backend-api/examples/observable-order-api/package.blood) | [`order_api_tests.blood`](skills/blood-backend-api/examples/observable-order-api/order_api_tests.blood) |
+| `json-cursor-router` | [`package.blood`](skills/blood-backend-api/examples/json-cursor-router/package.blood) | [`cursor_router_tests.blood`](skills/blood-backend-api/examples/json-cursor-router/cursor_router_tests.blood) |
+| `hexagonal-ledger` | [`package.blood`](skills/blood-effects-architecture/examples/hexagonal-ledger/package.blood) | [`ledger_tests.blood`](skills/blood-effects-architecture/examples/hexagonal-ledger/ledger_tests.blood) |
+| `middleware-layer-stack` | [`package.blood`](skills/blood-effects-architecture/examples/middleware-layer-stack/package.blood) | [`middleware_tests.blood`](skills/blood-effects-architecture/examples/middleware-layer-stack/middleware_tests.blood) |
+| `api-upgrade-fixture` | [`package.blood`](skills/blood-migration/examples/api-upgrade-fixture/package.blood) | [`migration_tests.blood`](skills/blood-migration/examples/api-upgrade-fixture/migration_tests.blood) |
+| `config-kv-rewrite` | [`package.blood`](skills/blood-migration/examples/config-kv-rewrite/package.blood) | [`kv_rewrite_tests.blood`](skills/blood-migration/examples/config-kv-rewrite/kv_rewrite_tests.blood) |
+| `lease-model-checked` | [`package.blood`](skills/blood-verification/examples/lease-model-checked/package.blood) | [`lease_model_tests.blood`](skills/blood-verification/examples/lease-model-checked/lease_model_tests.blood) |
+| `bounded-queue-verified` | [`package.blood`](skills/blood-verification/examples/bounded-queue-verified/package.blood) | [`queue_verify_tests.blood`](skills/blood-verification/examples/bounded-queue-verified/queue_verify_tests.blood) |
+| `lease-lock-protocol` | [`package.blood`](skills/blood-verification/examples/lease-lock-protocol/package.blood) | [`lease_lock_tests.blood`](skills/blood-verification/examples/lease-lock-protocol/lease_lock_tests.blood) |
+
+`blood-migration` adds a script that compares two installed Blood releases. The installers and the checks that CI runs are in [`scripts/`](scripts/).
 
 ## Compatibility
 
 <!-- BLOOD_COMPAT_MATRIX:START -->
 | Skill | Status | Verified Blood | `.blood` Examples | `SKILL.md` Budget | `.sig` Anchors |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.28` | 3 | 1495 / 1800 tok | 30 |
+| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.28` | 3 | 1500 / 1800 tok | 33 |
 | [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.28` | 2 | 1474 / 1800 tok | 17 |
 | [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.28` | 2 | 1487 / 1800 tok | 7 |
 | [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.28` | 3 | 1500 / 1800 tok | 7 |

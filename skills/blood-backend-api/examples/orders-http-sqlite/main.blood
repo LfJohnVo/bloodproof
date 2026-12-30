@@ -1,0 +1,15 @@
+/// The program: serves the orders API on http://127.0.0.1:8080 and keeps the orders in `orders.db`.
+/// On Ctrl+C or SIGTERM it lets open requests finish, then closes the database.
+namespace orders_http_sqlite
+
+pub fn main() fails { http.RouteConflict, sql.Error, std.sys.IoError } {
+    provide { std.sys.Host, sql.sqlite.Open("orders.db", sql.sqlite.OpenOptions {}), Orders.Sql, Orders.Http.App } {
+        create_schema()?
+        let listener = http.listen(8080)?
+        defer { std.sys.Net.close(move listener) ?? () }
+        let signals = std.sys.Signals.open([.Int, .Term])?
+        defer signals.close() ?? ()
+        std.sys.Stdio.eprintln("Orders API on http://127.0.0.1:8080")
+        http.serve_on_signals(listener, signals, http.ServeOptions {}, { _ => .Continue })?
+    }
+}

@@ -9,7 +9,7 @@ Keep persistence strongly typed, injection-proof, and swappable for deterministi
 3. **Paste only text you wrote.** `sql.frag(text)` and `sql.unsafe_raw(text)` insert raw SQL: keep them for fixed fragments such as `"DESC"`, never for request values.
 4. **Decode rows into structs** with `@derive(sql.Row)`, which matches columns by name. Pick the call by the rows you expect: `query_opt<T>()` for zero or one, `query_one<T>()` for exactly one, `query_as<T>()` for many, `returning_one<T>()` after `INSERT ... RETURNING`.
 5. **Translate `sql.Error` at the layer boundary** into your own error type, so handlers never expose SQL text.
-6. **Treat migrations as forward-only.** `sql.migrate` runs each new version in its own transaction and stores its checksum. Editing an applied version fails with `MigrationMismatch`, so add a new version instead.
+6. **Treat migrations as forward-only.** `sql.migrate` runs each new version in its own transaction and stores its checksum. Editing an applied version fails with `MigrationMismatch`, so add a new version instead. In [orders.blood](../examples/orders-http-sqlite/orders.blood), `create_schema` holds the migrations, and both `main` and the tests call it.
 
 ## Capabilities to Grant
 

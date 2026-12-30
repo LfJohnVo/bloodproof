@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import hashlib
 import importlib.util
 import json
@@ -20,6 +21,7 @@ COMPAT_PATH = ROOT / "compatibility.json"
 BADGE_PATH = ROOT / "badges" / "blood-compat.json"
 MANIFEST_PATH = ROOT / "skills-manifest.json"
 BLOOD_VERSION_PATH = ROOT / "BLOOD_VERSION"
+GITIGNORE_PATH = ROOT / ".gitignore"
 
 START_MARKER = "<!-- BLOOD_COMPAT_MATRIX:START -->"
 END_MARKER = "<!-- BLOOD_COMPAT_MATRIX:END -->"
@@ -36,12 +38,27 @@ def sha256_file(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
+def is_ignored(relative: Path) -> bool:
+    """Tell whether .gitignore, which holds only plain names and globs, leaves out this file."""
+    if not GITIGNORE_PATH.is_file():
+        return False
+    for line in GITIGNORE_PATH.read_text(encoding="utf-8").splitlines():
+        pattern = line.strip()
+        if not pattern or pattern.startswith("#"):
+            continue
+        parts = relative.parts[:-1] if pattern.endswith("/") else relative.parts
+        if any(fnmatch.fnmatchcase(part, pattern.rstrip("/")) for part in parts):
+            return True
+    return False
+
+
 def sha256_dir(directory: Path) -> str:
+    """Hash a skill's files, except those that running an example leaves behind."""
     h = hashlib.sha256()
     entries = sorted(
         (p.relative_to(directory).as_posix(), p)
         for p in directory.rglob("*")
-        if p.is_file()
+        if p.is_file() and not is_ignored(p.relative_to(directory))
     )
     for rel, path in entries:
         h.update(rel.encode("utf-8"))
