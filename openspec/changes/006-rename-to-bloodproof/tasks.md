@@ -6,4 +6,4 @@
 - [x] `T04` Rename the repository on GitHub and merge this change right after. Check: the README's badges load, and the old address leads to the new one.
 - [x] `T05` Install the four skills with the README's commands, with `npx skills add LfJohnVo/type-o`, and with the installers of `v1.1.2`. Done when each one leaves the same files as the repository. The PowerShell command ran only in CI, with its network calls replaced.
 - [x] `T06` Add the logo to the README, in versions for light and dark pages, and to the social preview.
-- [ ] `T07` Publish the release. Done when its archives are called `bloodproof-skills-<tag>`.
+- [x] `T07` Publish the release. Done when its archives are called `bloodproof-skills-<tag>`.
