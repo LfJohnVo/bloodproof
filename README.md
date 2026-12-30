@@ -44,6 +44,8 @@ The skills assume Blood's own [`blood` skill](https://github.com/anomalyco/blood
 npx skills add anomalyco/blood --skill blood
 ```
 
+A script or an agent needs `--yes --agent claude-code` here too, or nothing gets installed.
+
 Your agent also needs the [Blood toolchain](https://github.com/anomalyco/blood#get-started) to compile and test what it writes. Then ask it for something a skill covers, such as "add a typed `/orders` endpoint in Blood, with tests".
 
 These commands need Node.js 22.20 or newer. Without it, see [other ways to install](#other-ways-to-install).
@@ -78,7 +80,15 @@ test "a placed order can be read back through the typed client" {
 }
 ```
 
-To run it on Linux or macOS, clone the repository and install the Blood release named in [`BLOOD_VERSION`](BLOOD_VERSION):
+To run it, you need Linux with Clang 16 or newer, or macOS 15 or newer on Apple Silicon with the Xcode Command Line Tools. Without Clang, `blood check` and `blood lint` still pass, but `blood test` refuses to run the tests.
+
+Some Linux distributions install an older Clang by default. On Debian 12, for example, ask for version 16:
+
+```bash
+sudo apt-get install clang-16 lld-16
+```
+
+Then clone the repository and install the Blood release named in [`BLOOD_VERSION`](BLOOD_VERSION):
 
 ```bash
 git clone https://github.com/LfJohnVo/bloodproof
@@ -87,7 +97,7 @@ curl -fsSL https://blood-lang.org/install.sh | sh -s -- --version "$(tr -d v < B
 export PATH="$HOME/.blood/bin:$PATH"
 ```
 
-Then run the example's checks:
+Now run the example's checks:
 
 ```bash
 cd skills/blood-backend-api/examples/orders-http-sqlite
@@ -105,7 +115,7 @@ ok: 0 lint findings
 ok listed=0 picked=4 executed=4 passed=4 failed=0 skipped=0 refused=0
 ```
 
-With another Blood release, run `blood pkg update` first, because a lock file belongs to one release.
+Blood's installer picks the latest release unless you pass `--version`, and that release can be newer than the one these skills are verified against. With another release, run `blood pkg update` first, because a lock file belongs to one release.
 
 ## Skills
 
