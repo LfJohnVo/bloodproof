@@ -1060,16 +1060,35 @@ class InstallerTests(unittest.TestCase):
                 self.check(project)
 
     @unittest.skipUnless(POWERSHELL, "needs PowerShell")
-    def test_readme_powershell_command_installs_every_skill_under_the_default_policy(self) -> None:
+    def test_readme_powershell_commands_install_every_skill_under_the_default_policy(self) -> None:
         archive = self.tmp / "skills.zip"
         with zipfile.ZipFile(archive, "w") as bundle:
             for name, data in files_under(ROOT / "skills").items():
                 bundle.writestr(f"bloodproof-main/skills/{name}", data)
-        project = self.project("project")
-        (command,) = re.findall(r"^& .*install\.ps1.*$", README, re.MULTILINE)
+        blocks = [block for block in re.findall(r"^```powershell\n(.*?)^```$", README, re.MULTILINE | re.DOTALL) if "install.ps1" in block]
+        released = json.loads((ROOT / ".release-please-manifest.json").read_text(encoding="utf-8"))["."]
+        for block, script_ref, archive_ref in zip(blocks, ("main", f"v{released}"), ("heads/main", f"tags/v{released}"), strict=True):
+            with self.subTest(command=block):
+                project = self.project(archive_ref.replace("/", " "))
+                urls = self.run_readme_powershell(block, project, archive)
+                self.check(project)
+                self.assertEqual(urls, [
+                    f"https://raw.githubusercontent.com/LfJohnVo/bloodproof/{script_ref}/scripts/install.ps1",
+                    f"https://github.com/LfJohnVo/bloodproof/archive/refs/{archive_ref}.zip",
+                ])
+
+    def run_readme_powershell(self, command: str, project: Path, archive: Path) -> list[str]:
+        """Run `command` in `project` without the network, and return the URLs it asked for."""
+        urls = self.tmp / f"{project.name}.urls"
         script = f"""
-            function Invoke-RestMethod($Uri) {{ Get-Content -Raw -LiteralPath $env:TEST_INSTALLER }}
-            function Invoke-WebRequest($Uri, $OutFile, [switch]$UseBasicParsing) {{ Copy-Item $env:TEST_ARCHIVE $OutFile }}
+            function Invoke-RestMethod($Uri) {{
+                Add-Content -LiteralPath $env:TEST_URLS $Uri
+                Get-Content -Raw -LiteralPath $env:TEST_INSTALLER
+            }}
+            function Invoke-WebRequest($Uri, $OutFile, [switch]$UseBasicParsing) {{
+                Add-Content -LiteralPath $env:TEST_URLS $Uri
+                Copy-Item $env:TEST_ARCHIVE $OutFile
+            }}
             # An antivirus that is still scanning the copied files blocks the first renames.
             function Rename-Item {{
                 if (++$global:Renames -lt 3) {{ throw 'Access denied' }}
@@ -1077,11 +1096,11 @@ class InstallerTests(unittest.TestCase):
             }}
             {command}
         """
-        env = {**os.environ, "TEST_ARCHIVE": str(archive), "TEST_INSTALLER": str(SCRIPTS_DIR / "install.ps1")}
+        env = {**os.environ, "TEST_ARCHIVE": str(archive), "TEST_INSTALLER": str(SCRIPTS_DIR / "install.ps1"), "TEST_URLS": str(urls)}
         # Restricted is the default on Windows desktops: it refuses to run script files.
         options = ["-NoProfile", "-ExecutionPolicy", "Restricted", "-Command", script]
         subprocess.run([POWERSHELL, *options], check=True, stdout=subprocess.DEVNULL, cwd=project, env=env)
-        self.check(project)
+        return urls.read_text(encoding="utf-8-sig").split()
 
 
 class DriftIntegrationTests(unittest.TestCase):
