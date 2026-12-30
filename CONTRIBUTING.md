@@ -16,7 +16,7 @@ Thank you for contributing to `https://github.com/LfJohnVo/bloodproof`.
    - `python3 scripts/validate-skills.py --check-tokens --check-structure`
    - `python3 scripts/sig-diff.py --self-test`
    - `python3 scripts/update-compat-matrix.py --check`
-   - `bash scripts/run-blood-examples.sh` (**required separately** whenever Blood is installed to check, lint, and test every `.blood` package)
+   - `bash scripts/run-blood-examples.sh` (**required separately** whenever Blood is installed to check, lint, and test every `.blood` package). It needs Clang 16 or newer and the release in `BLOOD_VERSION`: with another release, the committed `package.lock` files can fail until you run `blood pkg update`.
 
 ## Commit Messages
 
