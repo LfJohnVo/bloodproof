@@ -1,3 +1,10 @@
+/// An HTTP server that keeps its data in SQLite. `caps` is the sum of what `http` and `sql.sqlite` declare,
+/// because a package can't grant more than it holds: `blood check` fails if any of the seven is missing.
+///
+/// - `.Net`: the server's socket.
+/// - `.Fs`: the `orders.db` file.
+/// - `.Process`: Ctrl+C and SIGTERM, through `std.sys.Signals`. The example starts no other program.
+/// - `.Clock`, `.Random`, `.Scheduler`, `.Stdio`: declared by `http` or `sql.sqlite`; `main` also prints its address.
 Package {
     name: "orders_http_sqlite"
     entry: "orders_http_sqlite.main"

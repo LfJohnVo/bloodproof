@@ -8,13 +8,13 @@
   "skills": [
     {
       "name": "blood-backend-api",
-      "version": "0.2.2",
+      "version": "0.2.3",
       "description": "Build typed, observable Blood HTTP and SQL services with pkg/http, pkg/sql, pkg/pg, pkg/otel, and std.json. Use when designing APIs, repository layers, telemetry wrappers, or in-process tests.",
       "verified_blood_version": "v0.0.28",
       "path": "skills/blood-backend-api",
       "url": "https://github.com/LfJohnVo/bloodproof/tree/main/skills/blood-backend-api",
-      "tokens": 1500,
-      "sha256": "8618978fb8ad528f14a86e7f05ab5f9eb48e3667fdc28b82a7c8bbf052bd0cb1",
+      "tokens": 1493,
+      "sha256": "3f7c02160d896819e36d6bc2fc93d36ece8da2ef1bc322b9511ac18cd46c5f1c",
       "sig_anchors": [
         "http",
         "http.Status",
@@ -91,13 +91,13 @@
     },
     {
       "name": "blood-migration",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "description": "Migrate Blood projects deterministically across v0.0.x releases using std.sig/pkg.sig diffs and blood rewrite --to. Use when upgrading the Blood toolchain, fixing breaking API signatures, or reconciling package.blood caps after a compiler update.",
       "verified_blood_version": "v0.0.28",
       "path": "skills/blood-migration",
       "url": "https://github.com/LfJohnVo/bloodproof/tree/main/skills/blood-migration",
-      "tokens": 1487,
-      "sha256": "ae52fdf391760a12a77c81f4f5b20b44c792f56e2d1c8d5da4a6fef3bf0b8ede",
+      "tokens": 1492,
+      "sha256": "83e9980eea3eb9fe003e658b4b91358cf6a1fa83aef22be3ba939008ae69072b",
       "sig_anchors": [
         "std.sys.Fs",
         "std.sys.MemFs",

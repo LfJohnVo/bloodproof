@@ -11,6 +11,7 @@
 [![CI](https://github.com/LfJohnVo/bloodproof/actions/workflows/ci.yml/badge.svg)](https://github.com/LfJohnVo/bloodproof/actions/workflows/ci.yml)
 [![Blood Drift Watch](https://github.com/LfJohnVo/bloodproof/actions/workflows/blood-drift-watch.yml/badge.svg)](https://github.com/LfJohnVo/bloodproof/actions/workflows/blood-drift-watch.yml)
 [![Release](https://img.shields.io/github/v/release/LfJohnVo/bloodproof)](https://github.com/LfJohnVo/bloodproof/releases)
+[![Skills on skills.sh](https://skills.sh/b/LfJohnVo/bloodproof)](https://skills.sh/LfJohnVo/bloodproof)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
 Bloodproof (formerly `type-o`) gives coding agents four [Agent Skills](https://agentskills.io/) for [Blood](https://blood-lang.org) ([`anomalyco/blood`](https://github.com/anomalyco/blood)). They cover HTTP and database services, side-effect isolation, verification, and upgrades between `v0.0.x` releases.
@@ -183,9 +184,9 @@ The repository has no `package.blood` at its root, because each example is a pac
 <!-- BLOOD_COMPAT_MATRIX:START -->
 | Skill | Status | Verified Blood | `.blood` Examples | `SKILL.md` Budget | `.sig` Anchors |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.28` | 3 | 1500 / 1800 tok | 33 |
+| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.28` | 3 | 1493 / 1800 tok | 33 |
 | [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.28` | 2 | 1474 / 1800 tok | 17 |
-| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.28` | 2 | 1487 / 1800 tok | 7 |
+| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.28` | 2 | 1492 / 1800 tok | 7 |
 | [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.28` | 3 | 1500 / 1800 tok | 7 |
 
 > **Pinned baseline:** `v0.0.28` · **Last matrix sync (UTC):** `2026-12-30T17:38:16Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/bloodproof/actions/workflows/blood-drift-watch.yml)
