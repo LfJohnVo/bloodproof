@@ -920,6 +920,13 @@ class ReleaseTests(unittest.TestCase):
         citation = (ROOT / "CITATION.cff").read_text(encoding="utf-8")
         self.assertIn(f"\nversion: {released} # x-release-please-version\n", citation)
 
+    def test_only_a_new_skill_can_raise_the_minor_version(self) -> None:
+        config = json.loads((ROOT / "release-please-config.json").read_text(encoding="utf-8"))["packages"]["."]
+        self.assertEqual(config["versioning"], "always-bump-patch")
+        # Release Please proposes a release as soon as one commit has a visible type.
+        visible = {section["type"] for section in config["changelog-sections"] if not section.get("hidden")}
+        self.assertEqual(visible, {"feat", "fix"})
+
 
 class InstallerTests(unittest.TestCase):
     """Both installers leave an exact copy of every skill in the folders the README lists, and nothing else."""

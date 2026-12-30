@@ -5,8 +5,7 @@
       "release-type": "simple",
       "package-name": "bloodproof",
       "changelog-path": "CHANGELOG.md",
-      "bump-minor-pre-major": true,
-      "bump-patch-for-minor-pre-major": false,
+      "versioning": "always-bump-patch",
       "include-component-in-tag": false,
       "extra-files": [
         { "type": "generic", "path": "README.md" },
@@ -15,9 +14,9 @@
       "changelog-sections": [
         { "type": "feat", "section": "Skills & Features" },
         { "type": "fix", "section": "Fixes & Blood Compatibility" },
-        { "type": "docs", "section": "Documentation" },
-        { "type": "refactor", "section": "Refactors" },
-        { "type": "ci", "section": "CI/CD & Drift Automation" },
+        { "type": "docs", "section": "Documentation", "hidden": true },
+        { "type": "refactor", "section": "Refactors", "hidden": true },
+        { "type": "ci", "section": "CI/CD & Drift Automation", "hidden": true },
         { "type": "chore", "section": "Maintenance", "hidden": true }
       ]
     }

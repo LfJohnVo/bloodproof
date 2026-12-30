@@ -26,3 +26,11 @@ Use [Conventional Commits](https://www.conventionalcommits.org/):
 - `fix(blood-backend-api): adapt otel.http span signature for v0.0.27`
 - `ci(drift): tighten sig-diff anchor matching`
 - `docs(readme): clarify Antigravity workspace install path`
+
+## Releases
+
+Release Please picks the version from the commits on `main`:
+
+- **Patch (`1.1.x`):** any `feat:` or `fix:` commit. Fixes, updates for a new Blood release, and renames all belong here.
+- **Minor (`1.x.0`):** only a new skill. Release Please can't tell, so add a footer such as `Release-As: 1.2.0` to the commit that adds it.
+- **No release:** `docs:`, `ci:`, `refactor:`, and `chore:` commits, which don't change what the skills teach.
