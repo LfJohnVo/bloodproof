@@ -1,0 +1,21 @@
+{
+  "$schema": "https://skills.sh/schemas/skills.sh.schema.json",
+  "groupings": [
+    {
+      "title": "Build Blood services",
+      "description": "HTTP and database services, and side effects kept behind services and layers.",
+      "skills": [
+        "blood-backend-api",
+        "blood-effects-architecture"
+      ]
+    },
+    {
+      "title": "Verify and upgrade Blood code",
+      "description": "Tests, refinements and model checking, and upgrades between v0.0.x releases.",
+      "skills": [
+        "blood-verification",
+        "blood-migration"
+      ]
+    }
+  ]
+}

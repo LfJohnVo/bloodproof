@@ -941,6 +941,14 @@ class ReleaseTests(unittest.TestCase):
         self.assertEqual(visible, {"feat", "fix"})
 
 
+class SkillsShPageTests(unittest.TestCase):
+    def test_every_skill_is_in_exactly_one_group(self) -> None:
+        page = json.loads((ROOT / "skills.sh.json").read_text(encoding="utf-8"))
+        grouped = [skill for group in page["groupings"] for skill in group["skills"]]
+        published = [path.parent.name for path in (ROOT / "skills").glob("*/SKILL.md")]
+        self.assertEqual(sorted(grouped), sorted(published))
+
+
 class InstallerTests(unittest.TestCase):
     """Both installers leave an exact copy of every skill in the folders the README lists, and nothing else."""
 

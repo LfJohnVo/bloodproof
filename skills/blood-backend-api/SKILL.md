@@ -7,7 +7,7 @@ allowed-tools: Read Glob Grep Bash
 metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/bloodproof
-  version: "0.2.2"
+  version: "0.2.3"
   verified-blood-version: "v0.0.28"
   token-budget: "1800"
   sig-anchors: "http,http.Status,http.Call.Loopback,sql,sql.Db,sql.sqlite.Memory,pg,otel,std.Json,std.Log,std.Malformed,std.NotFound,std.Overflow,std.SecureMap,std.bytes.of_str,std.json,std.json.Cursor,std.sys.Clock,std.sys.Host,std.sys.IoError,std.sys.Net,std.sys.Random,std.sys.Signals,std.sys.Stdio,crypto.Crypto,crypto.Unaudited,crypto.awslc.Live,crypto.awslc.Sys,tls.Disabled,tls.Tls,tls.Unaudited,tls.awslc.Live,tls.awslc.Sys"
@@ -88,6 +88,6 @@ blood check && blood lint && blood test
 | [references/sql-pg-repository-pattern.md](references/sql-pg-repository-pattern.md) | Writing bound queries, migrations, and SQL test doubles |
 | [references/otel-instrumentation.md](references/otel-instrumentation.md) | Choosing between `otel`, `otel.http`, and `otel.grpc` |
 | [main.blood](examples/orders-http-sqlite/main.blood) | Wiring `main`, serving, and stopping cleanly |
-| [package.blood](examples/orders-http-sqlite/package.blood) | Granting `http` and `sql.sqlite` only what they need |
+| [package.blood](examples/orders-http-sqlite/package.blood) | What each capability is for |
 | [order_api_tests.blood](examples/observable-order-api/order_api_tests.blood) | Telemetry layer and `std.SecureMap` without packages |
 | [cursor_router_tests.blood](examples/json-cursor-router/cursor_router_tests.blood) | Zero-copy `std.json.Cursor` dispatcher |

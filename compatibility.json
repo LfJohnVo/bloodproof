@@ -10,7 +10,7 @@
       "status": "pass",
       "verified_version": "v0.0.28",
       "examples": 3,
-      "tokens": 1500,
+      "tokens": 1493,
       "token_budget": 1800,
       "sig_anchors": 33
     },
@@ -26,7 +26,7 @@
       "status": "pass",
       "verified_version": "v0.0.28",
       "examples": 2,
-      "tokens": 1487,
+      "tokens": 1492,
       "token_budget": 1800,
       "sig_anchors": 7
     },

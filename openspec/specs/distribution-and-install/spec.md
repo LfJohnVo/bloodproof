@@ -18,6 +18,15 @@ The repository layout MUST expose every skill directly under `skills/<skill-name
 - **WHEN** a user runs `npx skills add LfJohnVo/bloodproof --skill blood-effects-architecture`
 - **THEN** the skill folder contains `SKILL.md`, `references/`, and `examples/` directly at `skills/blood-effects-architecture/`.
 
+### Requirement: skills.sh Page
+
+`skills.sh.json` at the repository root groups the skills on the project's page at skills.sh. It MUST list every folder of `skills/` exactly once.
+
+#### Scenario: New skill without a group
+
+- **WHEN** a skill is added or renamed and `skills.sh.json` is not updated
+- **THEN** the unit tests MUST fail.
+
 ### Requirement: Former Name Keeps Working
 
 The repository was called `LfJohnVo/type-o` up to `v1.1.2`. Skills installed under that name, and the installers of those releases, depend on GitHub redirecting it.
