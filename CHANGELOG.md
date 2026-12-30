@@ -3,6 +3,13 @@
 All notable changes to `LfJohnVo/type-o` are documented in this file.
 Releases follow [Conventional Commits](https://www.conventionalcommits.org/) and are managed automatically by Release Please.
 
+## [1.1.3](https://github.com/LfJohnVo/bloodproof/compare/v1.1.2...v1.1.3) (2026-12-30)
+
+
+### Skills & Features
+
+* rename the project to Bloodproof ([e0ab976](https://github.com/LfJohnVo/bloodproof/commit/e0ab976729513313a7b5c251969b12ff4ca65fc2))
+
 ## [1.1.2](https://github.com/LfJohnVo/type-o/compare/v1.1.1...v1.1.2) (2026-12-30)
 
 
