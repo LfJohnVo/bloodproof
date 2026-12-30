@@ -228,7 +228,7 @@ On Windows, use `python` instead of `python3`.
 
 ## Author
 
-Created and maintained by [John Vo](https://github.com/LfJohnVo) ([website](https://lfjohnvo.vercel.app)).
+Created and maintained by [John Vo](https://github.com/LfJohnVo).
 
 This is a community project. It isn't affiliated with the Blood team.
 
