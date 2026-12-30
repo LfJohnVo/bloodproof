@@ -11,6 +11,7 @@ Guarantee that every skill published by `LfJohnVo/bloodproof` is backed by real,
 Every skill directory under `skills/<skill-name>/` MUST contain at least one Blood package referenced by `metadata.examples`.
 
 - Each referenced example directory MUST exist and contain a `package.blood` manifest declaring `Package { ... }` with explicit minimal `caps`. Omitting `caps` grants a local package every host capability, so it MUST be rejected.
+- Each `package.blood` MUST declare a `version` and pin `toolchain` to the skill's `verified-blood-version`, so the example always runs on the release that CI verified.
 - Each referenced example directory MUST contain at least one `*.blood` file with executable `test "..."` blocks.
 - Every `examples/*/package.blood` inside a skill MUST be listed in `metadata.examples`; CI runs only listed examples.
 - An example that fetches packages (`source: .Blood` or `source: .Git`) MUST commit its `package.lock`.
@@ -23,6 +24,11 @@ Every skill directory under `skills/<skill-name>/` MUST contain at least one Blo
 #### Scenario: Example without explicit caps is rejected
 
 - **WHEN** an example's `package.blood` omits `caps`, or fetches a package without a committed `package.lock`
+- **THEN** `scripts/validate-skills.py --check-structure` MUST exit non-zero and name the example.
+
+#### Scenario: Example without a current toolchain pin is rejected
+
+- **WHEN** an example's `package.blood` omits `version` or `toolchain`, or pins another release than its skill's `verified-blood-version`
 - **THEN** `scripts/validate-skills.py --check-structure` MUST exit non-zero and name the example.
 
 ### Requirement: Headless Deterministic Execution

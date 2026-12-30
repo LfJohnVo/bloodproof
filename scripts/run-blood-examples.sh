@@ -5,8 +5,8 @@ set -euo pipefail
 # declared in skills/*/SKILL.md metadata.examples. Examples with a package.lock fetch
 # their locked packages first, so the checks and tests themselves run offline.
 # Usage: bash scripts/run-blood-examples.sh [--results verification-results.json] [--update-locks]
-#   --update-locks  Re-resolve each package.lock for the installed Blood version first.
-#                   A lock written by another Blood version does not compile.
+#   --update-locks  Move each example to the installed Blood version first: its `toolchain`
+#                   pin, then its package.lock. A pin or a lock of another version does not compile.
 # Exit status: 1 when an example fails a check, 2 when the only problem is that the
 # packages of an example could not be fetched, so nobody knows whether it works.
 
@@ -91,6 +91,9 @@ fetch_packages() {
 # Runs in a subshell. `set -e` is off on the left of `||`, so every step reports itself.
 verify_example() {
   cd "$1" || return 1
+  if [ "$UPDATE_LOCKS" = "true" ]; then
+    sed -i -E "s/^([[:space:]]*toolchain:[[:space:]]*\")[^\"]+/\1${BLOOD_PIN}/" package.blood || return 1
+  fi
   if [ -f package.lock ]; then
     if [ "$UPDATE_LOCKS" = "true" ]; then
       fetch_packages blood pkg update || return
@@ -101,6 +104,7 @@ verify_example() {
 }
 
 BLOOD_VER="$(blood --version | head -n1)"
+BLOOD_PIN="$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+' <<<"$BLOOD_VER" | head -n1)"
 TMP_NDJSON="$(mktemp)"
 trap 'rm -f "$TMP_NDJSON"' EXIT
 

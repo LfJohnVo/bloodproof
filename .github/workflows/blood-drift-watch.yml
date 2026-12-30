@@ -208,7 +208,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git checkout -B "$BRANCH"
-          git add BLOOD_VERSION openspec/project.md skills/*/SKILL.md skills/*/examples/*/package.lock compatibility.json badges/blood-compat.json skills-manifest.json README.md
+          git add BLOOD_VERSION openspec/project.md skills/*/SKILL.md skills/*/examples/*/package.blood skills/*/examples/*/package.lock compatibility.json badges/blood-compat.json skills-manifest.json README.md
           if git diff --cached --quiet; then
             echo "Compatibility files already up to date for ${NEXT_VER}."
             exit 0

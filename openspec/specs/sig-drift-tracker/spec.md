@@ -38,7 +38,7 @@ When a new Blood version is evaluated, `scripts/sig-diff.py` MUST compare `share
 When all skills pass signature anchor validation, `blood check`, and `blood test` against the candidate release, the repository SHALL generate an automated update PR (`chore/blood-compat-<tag>`).
 
 - `BLOOD_VERSION`, `compatibility.json`, `badges/blood-compat.json`, `skills-manifest.json`, and the bounded table (`<!-- BLOOD_COMPAT_MATRIX:START -->` .. `<!-- BLOOD_COMPAT_MATRIX:END -->`) in `README.md` MUST be regenerated atomically by `scripts/update-compat-matrix.py`.
-- The candidate run MUST re-resolve each example's `package.lock` for the candidate version, and the PR MUST include the result. Blood refuses a lock written for another version.
+- The candidate run MUST move each example's `toolchain` pin to the candidate version and re-resolve its `package.lock`, and the PR MUST include both. Blood refuses a pin or a lock of another version.
 - The PR title MUST use the `fix(compat):` type, so the verified version reaches `CHANGELOG.md`.
 - Any previously open `blood-drift` issue for superseded breakages SHALL be referenced for closure once resolved.
 
