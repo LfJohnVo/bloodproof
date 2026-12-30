@@ -18,7 +18,7 @@ Audit produced using `github-actions-hardening` and `github-actions-efficiency` 
 
 1. **Triggers & Trust Boundaries:**
    - `ci.yml` uses `pull_request` and `push` only (no `pull_request_target`, `workflow_run`, or `issue_comment` privileged triggers executing fork code).
-   - `blood-drift-watch.yml` uses scheduled cron (`17 6 * * *` UTC) and `workflow_dispatch`.
+   - `blood-drift-watch.yml` uses scheduled cron (`13,43 * * * *` UTC) and `workflow_dispatch`.
    - `release.yml` runs on `push` to `main` only.
 2. **Least-Privilege Permissions:**
    - All 3 workflows declare top-level `permissions: {}` (enforced continuously by `scripts/validate-openspec.py`).

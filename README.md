@@ -142,7 +142,7 @@ All the Blood code lives in those example packages, each with its own manifest, 
 - It rejects a Blood snippet that isn't an excerpt of one of those packages.
 - It enforces size limits, so a skill leaves room in the agent's context.
 
-[Drift Watch](.github/workflows/blood-drift-watch.yml) looks for a new Blood release every day. When there is one:
+[Drift Watch](.github/workflows/blood-drift-watch.yml) looks for a new Blood release every 30 minutes. When there is one:
 
 1. A job with read-only permissions installs both releases, compares their signature files with [`sig-diff.py`](scripts/sig-diff.py), updates each example's `package.lock`, and runs every example on the new release.
 2. If everything passes, a second job opens a pull request that moves the pin, the lock files, and the matrix above.

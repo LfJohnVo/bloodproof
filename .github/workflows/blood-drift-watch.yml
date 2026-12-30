@@ -2,7 +2,8 @@ name: Blood Drift Watch
 
 on:
   schedule:
-    - cron: "17 6 * * *"
+    # Blood releases at any hour, and GitHub may start a scheduled run hours late.
+    - cron: "13,43 * * * *"
   workflow_dispatch:
     inputs:
       target_version:
@@ -44,6 +45,8 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           INPUT_TARGET: ${{ inputs.target_version }}
           INPUT_FORCE: ${{ inputs.force_run }}
+          EVENT: ${{ github.event_name }}
+          REPO_SLUG: ${{ github.repository }}
         run: |
           CURRENT="$(tr -d '[:space:]' < BLOOD_VERSION)"
           RELEASE="latest"
@@ -54,6 +57,15 @@ jobs:
           LATEST="$(gh api "repos/anomalyco/blood/releases/${RELEASE}" --jq '.tag_name')"
           echo "current_version=${CURRENT}" >> "$GITHUB_OUTPUT"
           echo "latest_version=${LATEST}" >> "$GITHUB_OUTPUT"
+          # A finished run leaves a branch for its version. Later scheduled runs must not repeat it.
+          if [ "$EVENT" = "schedule" ] && [ "$LATEST" != "$CURRENT" ]; then
+            REPORTED="$(gh api "repos/${REPO_SLUG}/git/matching-refs/heads/chore/blood-" --jq '.[].ref')"
+            if grep -qxE "refs/heads/chore/blood-(compat|drift)-${LATEST//./\\.}" <<<"$REPORTED"; then
+              echo "should_run=false" >> "$GITHUB_OUTPUT"
+              echo "Blood ${LATEST} already has its pull request." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+          fi
           if [ "$LATEST" != "$CURRENT" ] || [ "$INPUT_FORCE" = "true" ]; then
             echo "should_run=true" >> "$GITHUB_OUTPUT"
           else
