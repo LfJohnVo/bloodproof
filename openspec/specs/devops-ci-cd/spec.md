@@ -63,3 +63,13 @@ CI and drift workflows MUST run the Blood toolchain on `ubuntu-24.04` x86-64 and
 
 - **WHEN** a Release Please PR merges and creates a new tag on `https://github.com/LfJohnVo/bloodproof`
 - **THEN** `release.yml` MUST build the archives, compute `SHA256SUMS.txt`, generate attestations, and upload assets to the GitHub Release.
+
+#### Scenario: Version numbers follow the skills
+
+- **WHEN** `main` gets `feat:` or `fix:` commits
+- **THEN** Release Please MUST propose the next patch version, unless a commit that adds a skill asks for a minor one with a `Release-As:` footer.
+
+#### Scenario: Documentation and CI don't make a release
+
+- **WHEN** every commit since the last tag is `docs:`, `ci:`, `refactor:`, or `chore:`
+- **THEN** Release Please MUST NOT propose a release.
