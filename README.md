@@ -262,9 +262,9 @@ The commands above install the latest `main`. To install a fixed [release](https
 
 <!-- x-release-please-start-version -->
 ```bash
-npx skills add LfJohnVo/bloodproof#v1.1.3
-curl -fsSL https://raw.githubusercontent.com/LfJohnVo/bloodproof/v1.1.3/scripts/install.sh |
-  bash -s -- --version v1.1.3
+npx skills add LfJohnVo/bloodproof#v1.1.4
+curl -fsSL https://raw.githubusercontent.com/LfJohnVo/bloodproof/v1.1.4/scripts/install.sh |
+  bash -s -- --version v1.1.4
 ```
 <!-- x-release-please-end -->
 
