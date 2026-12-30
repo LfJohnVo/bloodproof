@@ -8,7 +8,7 @@
 2. Read `UPGRADE.md` and `api-diff.txt` in `~/.blood/toolchains/vX.Y.Z/share/migrations/`.
 3. Only if you need a `.Replace` rule of your own: run it now, on the old toolchain, the old lock, and a clean Git tree. Preview it, repeat with `--apply`, review `git diff`, and commit it on the upgrade branch. If the new symbol exists only in the new release, `blood check` fails until step 5. That is expected.
 4. `blood toolchain use X.Y.Z` pins the project.
-5. `blood pkg update`. Blood's own packages lock to the compiler's tag, and a stale lock fails every later step.
+5. `blood pkg update`. Blood's own packages lock to the compiler's tag, and a stale lock fails every later step. If it stops on `package.blood`, see [Safety Checks](#safety-checks).
 6. `blood rewrite --to X.Y.Z --from A.B.C` previews the bundled rules. `--apply` refuses a dirty Git tree, and steps 4 and 5 have just changed `package.blood` and `package.lock`. Check that `git status` lists nothing else, then repeat with `--apply --allow-dirty`.
 7. `blood lint --fix --dry-run`, then `blood check`, `blood lint`, and `blood test`.
 
@@ -49,5 +49,8 @@ Migration { schema_version: 1, rules: [
 
 - Always verify the target signature exists in the candidate `std.sig` or `pkg.sig`.
 - Never combine incompatible semantic changes (e.g., changing error defaults or timeout units) into a mechanical rename rule.
-- `blood rewrite` does not edit dependencies, `caps`, or `grants`. Reconcile `package.blood` by hand. When a release changes the manifest format itself, as `v0.0.27` did by requiring `source:` in every root `Grant`, edit the manifest before `blood pkg update`: until then `blood pkg update`, `blood rewrite`, and `blood check` all stop on it. If the manifest pins the old `toolchain:`, run the new release's own `blood` with `BLOOD_TOOLCHAIN=local`, which stops the pin from handing the command to the old one.
+- `blood rewrite` does not edit dependencies, `caps`, or `grants`. Reconcile `package.blood` by hand. Two kinds of change must be in the manifest before `blood pkg update`, because until then `blood pkg update`, `blood rewrite`, and `blood check` all stop:
+  - **A new manifest format.** `v0.0.27` began to require `source:` in every root `Grant`.
+  - **A removed package.** `v0.0.28` replaced `pkg/tls/openssl` and `pkg/crypto/openssl` with `pkg/tls/awslc` and `pkg/crypto/awslc`, so `blood pkg update` answers `official package ... not found`. Swap the `Dep`, and any root `Grant` whose `via` goes through it. Then change the names in your code by hand: `blood rewrite --to 0.0.28` only lists them under `notes`.
+- If the manifest pins the old `toolchain:`, run the new release's own `blood` with `BLOOD_TOOLCHAIN=local`, which stops the pin from handing the command to the old one.
 - Re-run `blood test` immediately after each batch of rewrite rules.

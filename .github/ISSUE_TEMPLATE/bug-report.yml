@@ -36,6 +36,6 @@ body:
     attributes:
       label: Versions
       description: Output of `blood --version`, the Bloodproof release or commit, your agent, and your operating system.
-      placeholder: blood 0.0.27, Bloodproof v1.1.3, Cursor, macOS
+      placeholder: blood 0.0.28, Bloodproof v1.1.3, Cursor, macOS
     validations:
       required: true
