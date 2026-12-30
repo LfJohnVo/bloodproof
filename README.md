@@ -195,7 +195,7 @@ npx skills remove blood-migration
 
 If you used an installer, run it again to update, and delete a skill's folder to remove it.
 
-The project was called `type-o` up to v1.1.1. GitHub redirects that name, so skills installed from `LfJohnVo/type-o` still update.
+The project was called `type-o` up to v1.1.2. GitHub redirects that name, so skills installed from `LfJohnVo/type-o` still update.
 
 ### Pin a version
 
@@ -203,9 +203,9 @@ The commands above install the latest `main`. To install a fixed [release](https
 
 <!-- x-release-please-start-version -->
 ```bash
-npx skills add LfJohnVo/bloodproof#v1.1.1
-curl -fsSL https://raw.githubusercontent.com/LfJohnVo/bloodproof/v1.1.1/scripts/install.sh |
-  bash -s -- --version v1.1.1
+npx skills add LfJohnVo/bloodproof#v1.1.2
+curl -fsSL https://raw.githubusercontent.com/LfJohnVo/bloodproof/v1.1.2/scripts/install.sh |
+  bash -s -- --version v1.1.2
 ```
 <!-- x-release-please-end -->
 

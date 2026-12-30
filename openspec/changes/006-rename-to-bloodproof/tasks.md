@@ -4,6 +4,6 @@
 - [x] `T02` Add the rule that keeps the old address working to the `distribution-and-install` spec.
 - [x] `T03` Regenerate `skills-manifest.json`, `compatibility.json`, and the README's matrix. Check: `update-compat-matrix.py --check` and the unit tests pass.
 - [ ] `T04` Rename the repository on GitHub and merge this change right after. Check: the README's badges load, and the old address leads to the new one.
-- [ ] `T05` Install the four skills with the README's commands, with `npx skills add LfJohnVo/type-o`, and with the installers of `v1.1.1`. Done when each one leaves the same files as the repository.
+- [ ] `T05` Install the four skills with the README's commands, with `npx skills add LfJohnVo/type-o`, and with the installers of `v1.1.2`. Done when each one leaves the same files as the repository.
 - [ ] `T06` Add the logo to the README, in versions for light and dark pages, and to the social preview.
 - [ ] `T07` Publish the release. Done when its archives are called `bloodproof-skills-<tag>`.

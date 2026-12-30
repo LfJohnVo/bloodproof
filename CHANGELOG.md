@@ -3,6 +3,20 @@
 All notable changes to `LfJohnVo/type-o` are documented in this file.
 Releases follow [Conventional Commits](https://www.conventionalcommits.org/) and are managed automatically by Release Please.
 
+## [1.1.2](https://github.com/LfJohnVo/type-o/compare/v1.1.1...v1.1.2) (2026-12-30)
+
+
+### Fixes & Blood Compatibility
+
+* **ci:** look for Blood releases every 30 minutes ([c7484ba](https://github.com/LfJohnVo/type-o/commit/c7484ba308bc1d210a2109c903966c216252bc83))
+* **compat:** migrate the skills to Blood v0.0.27 ([b5d85f3](https://github.com/LfJohnVo/type-o/commit/b5d85f36f7ce2aafd537b7d37fa5b36c383fde38))
+* **skills:** track the tls and crypto symbols the skills name ([e847c43](https://github.com/LfJohnVo/type-o/commit/e847c43ce35a3b82da5a7104bc15af5bb4f7c0a5))
+
+
+### Documentation
+
+* **openspec:** record the first real drift run ([52d7b7e](https://github.com/LfJohnVo/type-o/commit/52d7b7eb906b6d8927e02c9a0934a55aaa9e45a0))
+
 ## [1.1.1](https://github.com/LfJohnVo/type-o/compare/v1.1.0...v1.1.1) (2026-12-29)
 
 

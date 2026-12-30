@@ -3,7 +3,7 @@
 ## Identity
 
 - **Owner / Maintainer:** John Vo (`LfJohnVo`)
-- **Name:** Bloodproof (`type-o` up to `v1.1.1`)
+- **Name:** Bloodproof (`type-o` up to `v1.1.2`)
 - **Repository:** `bloodproof`
 - **Canonical URL:** `https://github.com/LfJohnVo/bloodproof`
 - **License:** MIT

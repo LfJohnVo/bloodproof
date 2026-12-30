@@ -24,4 +24,4 @@ On 2026-12-29 no repository on GitHub, no package on npm, crates.io, or PyPI, an
 ## Success Metrics
 
 - Outside history, `type-o` appears only where the old name is explained.
-- `npx skills add LfJohnVo/type-o` and the installers of `v1.1.1` still install the four skills.
+- `npx skills add LfJohnVo/type-o` and the installers of `v1.1.2` still install the four skills.

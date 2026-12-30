@@ -20,14 +20,14 @@ The repository layout MUST expose every skill directly under `skills/<skill-name
 
 ### Requirement: Former Name Keeps Working
 
-The repository was called `LfJohnVo/type-o` up to `v1.1.1`. Skills installed under that name, and the installers of those releases, depend on GitHub redirecting it.
+The repository was called `LfJohnVo/type-o` up to `v1.1.2`. Skills installed under that name, and the installers of those releases, depend on GitHub redirecting it.
 
 - A repository or fork named `type-o` MUST NOT be created under the `LfJohnVo` account, because that ends the redirect.
 - Skill names MUST NOT change when the project's name does.
 
 #### Scenario: Old install command
 
-- **WHEN** a user runs `npx skills add LfJohnVo/type-o`, or an installer from `v1.1.1` or earlier
+- **WHEN** a user runs `npx skills add LfJohnVo/type-o`, or an installer from `v1.1.2` or earlier
 - **THEN** GitHub redirects the download, and the skills are installed.
 
 ### Requirement: Zero-Dependency Multi-Agent Installers

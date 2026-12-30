@@ -6,5 +6,5 @@
 2. **Bloodproof in sentences, `bloodproof` in addresses:** the name is an ordinary word with a capital letter. It takes code formatting only where someone types it.
 3. **History isn't edited:** the changelog and finished changes link to addresses that GitHub redirects. The benchmark's scripts and data use `type-o` as the name of a setup, so its README explains the name instead.
 4. **The repository is renamed right before the merge:** until both have happened, either the README's commands or the badges point to a name that doesn't exist.
-5. **Release Please follows the name:** its pull request lives on a branch named after `package-name`. The one that is open under the old name is closed by hand, and its entries move to the next one.
+5. **Release Please follows the name:** its pull request lives on a branch named after `package-name`. The rename lands right after `v1.1.2`, while no release pull request is open under the old name.
 6. **A minor release:** the rename is announced as a feature of the catalog. No skill changes its guidance, so each `metadata.version` stays.
