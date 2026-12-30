@@ -15,3 +15,4 @@
 11. **Release Please owns the documented version:** it updates the pinned commands in the README and the version in `CITATION.cff`. A unit test fails if either one differs from the last release.
 12. **No AI-assistant signatures:** commits, pull requests, releases, and files carry no co-author trailers or "generated with" lines. `AGENTS.md` states the rule.
 13. **No root `workspace.blood`:** directories look for a manifest at the root, but a workspace keeps its `grants` in `workspace.blood`. An example that needs them, such as `orders-http-sqlite`, would then stop working once its skill is copied into another project. The README says where the manifests are instead.
+14. **The README's example is a program, not only tests:** `orders-http-sqlite` has a `main.blood`, so a reader can start the API and call it. The program and its tests create the table with the same migration, so they can't drift apart.
