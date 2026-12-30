@@ -4,7 +4,7 @@
   "catalog_url": "https://github.com/LfJohnVo/type-o",
   "install_command": "npx skills add LfJohnVo/type-o",
   "verified_blood_version": "v0.0.27",
-  "generated_at_utc": "2026-12-30T04:07:18Z",
+  "generated_at_utc": "2026-12-30T04:38:56Z",
   "skills": [
     {
       "name": "blood-backend-api",
@@ -13,8 +13,8 @@
       "verified_blood_version": "v0.0.27",
       "path": "skills/blood-backend-api",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-backend-api",
-      "tokens": 1497,
-      "sha256": "e89d527aa03e79454799f3abbe3f8126c30966ab0c68041b6950919f75a3780a",
+      "tokens": 1506,
+      "sha256": "4f5417f188e7cc0582d1d88616ac97dec454841e8637560508153ef9d1709447",
       "sig_anchors": [
         "http",
         "http.Status",
@@ -36,7 +36,12 @@
         "std.sys.Clock",
         "std.sys.Host",
         "std.sys.IoError",
-        "std.sys.Random"
+        "std.sys.Random",
+        "crypto.Crypto",
+        "tls.Disabled",
+        "tls.Tls",
+        "tls.Unaudited",
+        "tls.openssl.Live"
       ],
       "examples": [
         "examples/orders-http-sqlite",
@@ -85,7 +90,7 @@
       "path": "skills/blood-migration",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-migration",
       "tokens": 1458,
-      "sha256": "8aa2ad39c979b37b042149876b10d97b5337e41cb8f9de031af633245ab44d26",
+      "sha256": "2b470faa5f2eb837ccc18800948a9616fe4f191431d4d23e987d55bdf233db5f",
       "sig_anchors": [
         "std.sys.Fs",
         "std.sys.MemFs",
@@ -107,8 +112,8 @@
       "verified_blood_version": "v0.0.27",
       "path": "skills/blood-verification",
       "url": "https://github.com/LfJohnVo/type-o/tree/main/skills/blood-verification",
-      "tokens": 1474,
-      "sha256": "911b2b379543d4edb7af83b6b618508da9486a4efc1ce702d3420db312fcaf52",
+      "tokens": 1499,
+      "sha256": "f27bc4c80f2e9fa05e095e4715c6ed2ea89245d1caadcd16dcf8175526971a7d",
       "sig_anchors": [
         "verify",
         "verify.Model",

@@ -70,6 +70,8 @@ blood pkg add verify --test   # in your own package
 cd examples/lease-model-checked && blood pkg fetch && blood check && blood lint && blood test
 ```
 
+On another Blood release, run `blood pkg update` first: a lock belongs to one release.
+
 Read the reported trace or `rerun:` command, then fix the transition or guard at its root cause.
 
 ## Progressive Disclosure Index

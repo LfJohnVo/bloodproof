@@ -49,5 +49,5 @@ Migration { schema_version: 1, rules: [
 
 - Always verify the target signature exists in the candidate `std.sig` or `pkg.sig`.
 - Never combine incompatible semantic changes (e.g., changing error defaults or timeout units) into a mechanical rename rule.
-- `blood rewrite` does not edit dependencies, `caps`, or `grants`. Reconcile `package.blood` by hand. When a release changes the manifest format itself, as `v0.0.27` did by requiring `source:` in every root `Grant`, edit the manifest before `blood pkg update`: until then `blood pkg update`, `blood rewrite`, and `blood check` all stop on it. If the manifest pins the old `toolchain:`, set `BLOOD_TOOLCHAIN=local` for these steps.
+- `blood rewrite` does not edit dependencies, `caps`, or `grants`. Reconcile `package.blood` by hand. When a release changes the manifest format itself, as `v0.0.27` did by requiring `source:` in every root `Grant`, edit the manifest before `blood pkg update`: until then `blood pkg update`, `blood rewrite`, and `blood check` all stop on it. If the manifest pins the old `toolchain:`, run the new release's own `blood` with `BLOOD_TOOLCHAIN=local`, which stops the pin from handing the command to the old one.
 - Re-run `blood test` immediately after each batch of rewrite rules.

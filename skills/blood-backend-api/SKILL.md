@@ -10,13 +10,13 @@ metadata:
   version: "0.2.0"
   verified-blood-version: "v0.0.27"
   token-budget: "1800"
-  sig-anchors: "http,http.Status,http.Call.Loopback,sql,sql.Db,sql.sqlite.Memory,pg,otel,std.Json,std.Log,std.Malformed,std.NotFound,std.Overflow,std.SecureMap,std.bytes.of_str,std.json,std.json.Cursor,std.sys.Clock,std.sys.Host,std.sys.IoError,std.sys.Random"
+  sig-anchors: "http,http.Status,http.Call.Loopback,sql,sql.Db,sql.sqlite.Memory,pg,otel,std.Json,std.Log,std.Malformed,std.NotFound,std.Overflow,std.SecureMap,std.bytes.of_str,std.json,std.json.Cursor,std.sys.Clock,std.sys.Host,std.sys.IoError,std.sys.Random,crypto.Crypto,tls.Disabled,tls.Tls,tls.Unaudited,tls.openssl.Live"
   examples: "examples/orders-http-sqlite,examples/observable-order-api,examples/json-cursor-router"
 ---
 
 # Blood Backend API (`http`, `sql`, `pg`, `otel` & `std.json`)
 
-> Assumes baseline Blood syntax from the official skill (`~/.blood/default/share/skill/SKILL.md` or `blood guide language`). Use this skill strictly for typed API contracts, service/layer separation, forwarding telemetry, `std.json` cursors, and in-process testing.
+> Assumes baseline Blood syntax from the official skill (`~/.blood/default/share/skill/SKILL.md` or `blood guide language`). Use this skill for typed API contracts, service layers, telemetry, `std.json` cursors, and in-process tests.
 
 ## When to Use & Prerequisite
 

@@ -60,7 +60,7 @@ SIG_FILES = ("std.sig", "pkg.sig")
 # dotted name is the symbol, whatever words come before it: a release may add a kind or modifier.
 SIG_LINE_RE = re.compile(r"^(?!impl\b)(?:[a-z]+\s+)+([A-Za-z_]\w*(?:\.\w+)+)")
 # A public name in prose or code. The lookbehind leaves out paths such as `docs/std.md`.
-SYMBOL_RE = re.compile(r"(?<![\w./@-])(?:std|http|sql|pg|otel|verify)(?:\.[A-Za-z_]\w*)+")
+SYMBOL_RE = re.compile(r"(?<![\w./@-])(?:std|http|sql|pg|otel|verify|tls|crypto)(?:\.[A-Za-z_]\w*)+")
 
 FRONTMATTER_MAX_TOKENS = 80
 FRONTMATTER_MAX_DESC_CHARS = 320
