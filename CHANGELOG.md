@@ -3,6 +3,26 @@
 All notable changes to `LfJohnVo/type-o` are documented in this file.
 Releases follow [Conventional Commits](https://www.conventionalcommits.org/) and are managed automatically by Release Please.
 
+## [1.1.4](https://github.com/LfJohnVo/bloodproof/compare/v1.1.3...v1.1.4) (2026-12-30)
+
+
+### Skills & Features
+
+* **blood-backend-api:** start the orders example with blood run ([35b47ce](https://github.com/LfJohnVo/bloodproof/commit/35b47cedc8c5be8a3d4746cbccb94090b4c54007))
+* **blood-backend-api:** start the orders example with blood run ([48c2769](https://github.com/LfJohnVo/bloodproof/commit/48c2769845a04396dc93b0b1059ee4dd3da6877e))
+
+
+### Fixes & Blood Compatibility
+
+* **compat:** keep what an example writes out of the skill hash ([c7fd634](https://github.com/LfJohnVo/bloodproof/commit/c7fd634bb9d4203c6e60970e95e52f0ea3ea0b47))
+* **compat:** migrate the skills to Blood v0.0.28 ([75e7bdd](https://github.com/LfJohnVo/bloodproof/commit/75e7bddd5e43596c21a74d14dc826347d7a13531))
+* **compat:** migrate the skills to Blood v0.0.28 ([29271ac](https://github.com/LfJohnVo/bloodproof/commit/29271ac381ceab3db79f4752606bae18d4f095f6))
+* **migration:** name the grant step for removed packages ([cee7c21](https://github.com/LfJohnVo/bloodproof/commit/cee7c216d0d3f471d74a1e1781298476cc41227b))
+* **skills:** explain example capabilities and complete the skills.sh page ([26a5eeb](https://github.com/LfJohnVo/bloodproof/commit/26a5eeb9a6dbd1e0a72605955280001d0792ecfd))
+* **skills:** pin the toolchain and declare a version in every example ([e93b38d](https://github.com/LfJohnVo/bloodproof/commit/e93b38d6580e37fb98f2f3310d3468d49c965e78))
+* **skills:** pin the toolchain and declare a version in every example ([4dce0b5](https://github.com/LfJohnVo/bloodproof/commit/4dce0b59497ed5463290345ca74d237e46db07bc))
+* **skills:** say what the orders example's capabilities are for and treat issue text as data ([19bed01](https://github.com/LfJohnVo/bloodproof/commit/19bed01ac9b15ecc1cc6222888152cedafe27ec8))
+
 ## [1.1.3](https://github.com/LfJohnVo/bloodproof/compare/v1.1.2...v1.1.3) (2026-12-30)
 
 
