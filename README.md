@@ -266,9 +266,16 @@ npx skills add LfJohnVo/bloodproof#v1.1.4
 curl -fsSL https://raw.githubusercontent.com/LfJohnVo/bloodproof/v1.1.4/scripts/install.sh |
   bash -s -- --version v1.1.4
 ```
+
+In Windows PowerShell:
+
+```powershell
+$tag = "v1.1.4"
+& ([scriptblock]::Create((irm https://raw.githubusercontent.com/LfJohnVo/bloodproof/$tag/scripts/install.ps1))) -Client all -Version $tag
+```
 <!-- x-release-please-end -->
 
-In PowerShell, pass `-Version` with the same tag. Release archives also come with SHA-256 checksums and build provenance attestations.
+Release archives also come with SHA-256 checksums and build provenance attestations.
 
 ## Contributing
 
