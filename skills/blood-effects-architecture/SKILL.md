@@ -8,7 +8,7 @@ metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/bloodproof
   version: "0.2.0"
-  verified-blood-version: "v0.0.28"
+  verified-blood-version: "v0.0.29"
   token-budget: "1800"
   sig-anchors: "std.Log,std.sys.Clock,std.sys.Clock.Test,std.sys.Env,std.sys.Env.Test,std.sys.Fs,std.sys.Host,std.sys.IoError,std.sys.MemFs,std.sys.Net,std.sys.Random.Fixed,std.sys.Stdio,std.sys.Stdio.Capture,std.sys.write_text,std.tasks.Tasks,std.tasks.Tasks.Deterministic,std.time.nanos"
   examples: "examples/hexagonal-ledger,examples/middleware-layer-stack"
