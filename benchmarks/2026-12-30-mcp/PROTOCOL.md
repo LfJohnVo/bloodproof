@@ -25,7 +25,7 @@ Question: does an agent that only has Blood's own `blood` skill fail at writing 
 - **A check that demands something the statement doesn't clearly say.** The check is removed or corrected, and all attempts are scored again.
 - **A void attempt**: one whose transcript shows that the agent read this repository or the benchmark folder, or looked for answers on the web. It is repeated once.
 
-All three are reported, with the result before and after. No other attempt is repeated. An agent that stops early is scored as it stands, and so is one that hasn't finished after 60 minutes.
+All three are reported, with the result before and after. If a repeated attempt doesn't count either, it stays without a result, which is neither a pass nor a failure. No other attempt is repeated. An agent that stops early is scored as it stands, and so is one that hasn't finished after 60 minutes.
 
 **The result is published whatever it says.**
 
