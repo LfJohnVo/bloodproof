@@ -8,7 +8,7 @@ metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/bloodproof
   version: "0.2.2"
-  verified-blood-version: "v0.0.28"
+  verified-blood-version: "v0.0.30"
   token-budget: "1800"
   sig-anchors: "std.sys.Fs,std.sys.MemFs,std.sys.IoError,std.Malformed,std.Overflow,std.num.parse_u64,std.num.clamp"
   examples: "examples/api-upgrade-fixture,examples/config-kv-rewrite"

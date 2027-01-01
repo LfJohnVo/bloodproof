@@ -184,12 +184,12 @@ The repository has no `package.blood` at its root, because each example is a pac
 <!-- BLOOD_COMPAT_MATRIX:START -->
 | Skill | Status | Verified Blood | `.blood` Examples | `SKILL.md` Budget | `.sig` Anchors |
 | :--- | :--- | :--- | :---: | :---: | :---: |
-| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.28` | 3 | 1493 / 1800 tok | 33 |
-| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.28` | 2 | 1474 / 1800 tok | 17 |
-| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.28` | 2 | 1492 / 1800 tok | 7 |
-| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.28` | 3 | 1500 / 1800 tok | 7 |
+| [`blood-backend-api`](skills/blood-backend-api/SKILL.md) | ✅ Pass | `v0.0.30` | 3 | 1493 / 1800 tok | 33 |
+| [`blood-effects-architecture`](skills/blood-effects-architecture/SKILL.md) | ✅ Pass | `v0.0.30` | 2 | 1474 / 1800 tok | 17 |
+| [`blood-migration`](skills/blood-migration/SKILL.md) | ✅ Pass | `v0.0.30` | 2 | 1492 / 1800 tok | 7 |
+| [`blood-verification`](skills/blood-verification/SKILL.md) | ✅ Pass | `v0.0.30` | 3 | 1500 / 1800 tok | 7 |
 
-> **Pinned baseline:** `v0.0.28` · **Last matrix sync (UTC):** `2026-12-30T17:38:16Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/bloodproof/actions/workflows/blood-drift-watch.yml)
+> **Pinned baseline:** `v0.0.30` · **Last matrix sync (UTC):** `2027-01-01T03:17:09Z` · [Drift Watch Workflow](https://github.com/LfJohnVo/bloodproof/actions/workflows/blood-drift-watch.yml)
 <!-- BLOOD_COMPAT_MATRIX:END -->
 
 ## How the skills stay correct

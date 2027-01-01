@@ -1,14 +1,14 @@
 {
   "repository": "LfJohnVo/bloodproof",
-  "verified_blood_version": "v0.0.28",
-  "verified_at_utc": "2026-12-30T17:38:16Z",
-  "std_sig_sha256": "10d0b26afd4aa9f637a1b5d5edb4d1f662190482b138e5f800d294aa3c486a37",
-  "pkg_sig_sha256": "7ba720358b875b3dc6ba966590aca06d9de0e7ad8e00cb6a2da5c2ef4d2165e8",
+  "verified_blood_version": "v0.0.30",
+  "verified_at_utc": "2027-01-01T03:17:09Z",
+  "std_sig_sha256": "bceba5c511aa13910fe564c5892a8933c93573dd11f156f5bbf67b4969b046b8",
+  "pkg_sig_sha256": "fbe735802247aa46fb72a3025c3f0e9088b2e0c9afa8fe81f075ad2d17816f88",
   "workflow_url": "https://github.com/LfJohnVo/bloodproof/actions/workflows/blood-drift-watch.yml",
   "skills": {
     "blood-backend-api": {
       "status": "pass",
-      "verified_version": "v0.0.28",
+      "verified_version": "v0.0.30",
       "examples": 3,
       "tokens": 1493,
       "token_budget": 1800,
@@ -16,7 +16,7 @@
     },
     "blood-effects-architecture": {
       "status": "pass",
-      "verified_version": "v0.0.28",
+      "verified_version": "v0.0.30",
       "examples": 2,
       "tokens": 1474,
       "token_budget": 1800,
@@ -24,7 +24,7 @@
     },
     "blood-migration": {
       "status": "pass",
-      "verified_version": "v0.0.28",
+      "verified_version": "v0.0.30",
       "examples": 2,
       "tokens": 1492,
       "token_budget": 1800,
@@ -32,7 +32,7 @@
     },
     "blood-verification": {
       "status": "pass",
-      "verified_version": "v0.0.28",
+      "verified_version": "v0.0.30",
       "examples": 3,
       "tokens": 1500,
       "token_budget": 1800,

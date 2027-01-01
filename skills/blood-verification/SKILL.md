@@ -8,7 +8,7 @@ metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/bloodproof
   version: "0.2.0"
-  verified-blood-version: "v0.0.28"
+  verified-blood-version: "v0.0.30"
   token-budget: "1800"
   sig-anchors: "verify,verify.Model,verify.Proof,verify.breaks,std.Tape,std.Option,std.Vec"
   examples: "examples/lease-model-checked,examples/bounded-queue-verified,examples/lease-lock-protocol"
