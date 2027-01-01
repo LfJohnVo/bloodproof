@@ -9,7 +9,7 @@ Package {
     name: "orders_http_sqlite"
     version: "0.1.0"
     entry: "orders_http_sqlite.main"
-    toolchain: "0.0.28"
+    toolchain: "0.0.30"
     caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
     deps: [
         Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }

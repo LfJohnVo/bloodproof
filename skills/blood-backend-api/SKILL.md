@@ -8,7 +8,7 @@ metadata:
   author: LfJohnVo
   repository: https://github.com/LfJohnVo/bloodproof
   version: "0.2.3"
-  verified-blood-version: "v0.0.28"
+  verified-blood-version: "v0.0.30"
   token-budget: "1800"
   sig-anchors: "http,http.Status,http.Call.Loopback,sql,sql.Db,sql.sqlite.Memory,pg,otel,std.Json,std.Log,std.Malformed,std.NotFound,std.Overflow,std.SecureMap,std.bytes.of_str,std.json,std.json.Cursor,std.sys.Clock,std.sys.Host,std.sys.IoError,std.sys.Net,std.sys.Random,std.sys.Signals,std.sys.Stdio,crypto.Crypto,crypto.Unaudited,crypto.awslc.Live,crypto.awslc.Sys,tls.Disabled,tls.Tls,tls.Unaudited,tls.awslc.Live,tls.awslc.Sys"
   examples: "examples/orders-http-sqlite,examples/observable-order-api,examples/json-cursor-router"
